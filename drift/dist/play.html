@@ -105,6 +105,7 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
     gasPad: true,         // тестовая площадка «Газ» (нейтраль)
     padThrottle: 1.0,     // газ площадки
     camZoom: 1.0,
+    quality: 'mid',      // чёткость отрисовки: hi / mid / eco
     showDebug: false,
 
     // --- кузов и шины ---
@@ -181,6 +182,7 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
     { g: 'Управление', k: 'joyDead', l: 'Мёртвая зона', min: 0.02, max: 0.35, s: 0.01, f: pct },
     { g: 'Управление', k: 'gasPad', l: 'Площадка «Газ» (N)', bool: true },
     { g: 'Управление', k: 'padThrottle', l: 'Газ площадки', min: 0.1, max: 1, s: 0.01, f: pct },
+    { g: 'Экран', k: 'quality', l: 'Чёткость картинки', opts: [['hi', 'Высокая'], ['mid', 'Средняя'], ['eco', 'Экономная']] },
     { g: 'Управление', k: 'camZoom', l: 'Масштаб камеры', min: 0.5, max: 1.8, s: 0.01, f: x },
     { g: 'Физика', k: 'mass', l: 'Масса, кг', min: 600, max: 4000, s: 10, f: v => v + ' кг' },
     { g: 'Физика', k: 'yawInertiaK', l: 'Инерция рыскания', min: 0.5, max: 2, s: 0.01, f: x },
@@ -859,12 +861,15 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
       this.car.reset(s.x, s.y, s.h);
       this.events = this.car.pt.events;
       for (const c of this.track.cones) { c.x = c.x0; c.y = c.y0; c.vx = c.vy = 0; c.a = 0; c.va = 0; c.down = false; }
+      this.car.px = undefined;
       this.events.push({ type: 'reset', t: this.time });
     }
 
     step(dt, inp) {
       this.time += dt;
       const car = this.car;
+      // поза до шага — для сглаживания отрисовки между шагами физики
+      car.px = car.x; car.py = car.y; car.ph = car.h; car.pst = car.steer;
       car.step(dt, inp);
       this._walls();
       this._cones(dt);
@@ -1533,7 +1538,11 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
     }
 
     resize() {
-      const dpr = Math.min(G.devicePixelRatio || 1, 2.5);
+      // чем меньше пикселей холста, тем легче держать 120 кадров/с;
+      // «средняя» — 2 пикселя на точку, на глаз почти не отличается от полной
+      const cap = { hi: 3, mid: 2, eco: 1.5 }[this.cfg.quality] || 2;
+      const dpr = Math.min(G.devicePixelRatio || 1, cap);
+      this.quality = this.cfg.quality;
       this.dpr = dpr;
       this.W = G.innerWidth; this.H = G.innerHeight;
       this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
@@ -1567,8 +1576,22 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
     // точка в мире → пиксели холста следов
     _sk(x, y) { const L = this.world.track.lot; return [(x - L.x0) * SKID_PPM, (y - L.y0) * SKID_PPM]; }
 
+    // поза машины между двумя шагами физики: на 120 Гц кадр и шаг не совпадают по фазе,
+    // без сглаживания машина дёргается (0 или 2 шага за кадр)
+    _view(alpha) {
+      const c = this.world.car;
+      if (c.px === undefined) return c;
+      const a = clamp(alpha, 0, 1);
+      let dh = c.h - c.ph; dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI;
+      const v = Object.create(c);
+      v.x = c.px + (c.x - c.px) * a; v.y = c.py + (c.y - c.py) * a;
+      v.h = c.ph + dh * a; v.steer = c.pst + (c.steer - c.pst) * a;
+      return v;
+    }
+
     update(dt, alpha) {
-      const car = this.world.car;
+      const car = this._view(alpha === undefined ? 1 : alpha);
+      this.view = car;
       // следы шин
       const c = Math.cos(car.h), s = Math.sin(car.h);
       const wheel = (lx, ly) => [car.x + lx * c - ly * s, car.y + lx * s + ly * c];
@@ -1612,20 +1635,24 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
     }
 
     draw(alpha, ui) {
+      if (this.quality !== this.cfg.quality) this.resize();
       const x = this.ctx, W = this.W, H = this.H, dpr = this.dpr;
-      const car = this.world.car, T = this.world.track, z = this.cam.zoom;
+      const car = this.view || this.world.car, T = this.world.track, z = this.cam.zoom;
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.fillStyle = '#1d2a1f'; x.fillRect(0, 0, W, H);
       // мир
       x.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - this.cam.x * z), dpr * (H * 0.5 - this.cam.y * z));
       const L = T.lot;
-      x.fillStyle = this.asphalt;
-      x.save(); x.scale(0.12, 0.12); x.fillRect(L.x0 / 0.12, L.y0 / 0.12, (L.x1 - L.x0) / 0.12, (L.y1 - L.y0) / 0.12); x.restore();
+      // рисуем только видимую часть площадки
+      const vx0 = Math.max(L.x0, this.cam.x - W / z), vx1 = Math.min(L.x1, this.cam.x + W / z);
+      const vy0 = Math.max(L.y0, this.cam.y - H / z), vy1 = Math.min(L.y1, this.cam.y + H / z);
+      if (vx1 > vx0 && vy1 > vy0) {
+        x.fillStyle = this.asphalt;
+        x.save(); x.scale(0.12, 0.12); x.fillRect(vx0 / 0.12, vy0 / 0.12, (vx1 - vx0) / 0.12, (vy1 - vy0) / 0.12); x.restore();
+      }
       // швы бетонных плит каждые 12 м — ощущение скорости на пустой площадке
       x.strokeStyle = 'rgba(0,0,0,0.22)'; x.lineWidth = 0.12;
       x.beginPath();
-      const vx0 = Math.max(L.x0, this.cam.x - W / z), vx1 = Math.min(L.x1, this.cam.x + W / z);
-      const vy0 = Math.max(L.y0, this.cam.y - H / z), vy1 = Math.min(L.y1, this.cam.y + H / z);
       for (let gx = Math.ceil(vx0 / 12) * 12; gx <= vx1; gx += 12) { x.moveTo(gx, vy0); x.lineTo(gx, vy1); }
       for (let gy = Math.ceil(vy0 / 12) * 12; gy <= vy1; gy += 12) { x.moveTo(vx0, gy); x.lineTo(vx1, gy); }
       x.stroke();
@@ -1644,7 +1671,10 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
       }
       // следы
       x.imageSmoothingEnabled = true;
-      x.drawImage(this.skid, L.x0, L.y0, L.x1 - L.x0, L.y1 - L.y0);
+      if (vx1 > vx0 && vy1 > vy0) {
+        const sx = (vx0 - L.x0) * SKID_PPM, sy = (vy0 - L.y0) * SKID_PPM;
+        x.drawImage(this.skid, sx, sy, (vx1 - vx0) * SKID_PPM, (vy1 - vy0) * SKID_PPM, vx0, vy0, vx1 - vx0, vy1 - vy0);
+      }
       // разметка
       x.strokeStyle = 'rgba(255,255,255,0.8)'; x.lineWidth = 0.2;
       x.beginPath(); for (const l of T.lines) { x.moveTo(l[0], l[1]); x.lineTo(l[2], l[3]); } x.stroke();
@@ -1920,7 +1950,7 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
           `нагрузка ${(pt.load * 100).toFixed(0)}%  ${pt.locked ? 'сцепл' : pt.mode}\n` +
           `пробукс  ${car.slipVel.toFixed(1)} м/с\n` +
           `перепуск ${(b.wastegate * 100).toFixed(0)}%  ту ${b.pulseCount}\n` +
-          `FPS      ${stats.fps.toFixed(0)}  физ ${stats.steps}/кадр\n` +
+          `FPS      ${stats.fps.toFixed(0)}  кадр ${(stats.cpuMs || 0).toFixed(1)} мс  холст ${this.app.render.cv.width}×${this.app.render.cv.height}\n` +
           `звук     ${stats.audio}`;
       }
     }
@@ -1977,6 +2007,7 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
 
     let last = performance.now(), acc = 0, fpsT = 0, fpsN = 0;
     function frame(now) {
+      const tStart = performance.now();
       let dt = (now - last) / 1000; last = now;
       if (!(dt >= 0)) dt = 0;
       dt = Math.min(dt, MAX_FRAME);
@@ -1993,12 +2024,15 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
       app.audio.update(app.world, ev);
       ev.length = 0;
 
-      app.render.update(dt);
+      app.render.update(dt, acc / STEP);
       const I = app.input;
       const joy = I.joyActive ? { cx: I.cx, cy: I.cy, px: I.px, py: I.py, R: cfg.joyRadius, dead: cfg.joyDead, thr: inp.throttle } : null;
       app.render.draw(acc / STEP, { joy });
       app.ui.update(dt, app.world, app.stats);
       app.stats.frames++;
+      // время работы кадра в JS (без работы видеочипа) — для отладки
+      const ms = performance.now() - tStart;
+      app.stats.cpuMs = app.stats.cpuMs === undefined ? ms : app.stats.cpuMs + (ms - app.stats.cpuMs) * 0.05;
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

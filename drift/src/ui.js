@@ -158,7 +158,7 @@
           `нагрузка ${(pt.load * 100).toFixed(0)}%  ${pt.locked ? 'сцепл' : pt.mode}\n` +
           `пробукс  ${car.slipVel.toFixed(1)} м/с\n` +
           `перепуск ${(b.wastegate * 100).toFixed(0)}%  ту ${b.pulseCount}\n` +
-          `FPS      ${stats.fps.toFixed(0)}  физ ${stats.steps}/кадр\n` +
+          `FPS      ${stats.fps.toFixed(0)}  кадр ${(stats.cpuMs || 0).toFixed(1)} мс  холст ${this.app.render.cv.width}×${this.app.render.cv.height}\n` +
           `звук     ${stats.audio}`;
       }
     }

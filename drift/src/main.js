@@ -45,6 +45,7 @@
 
     let last = performance.now(), acc = 0, fpsT = 0, fpsN = 0;
     function frame(now) {
+      const tStart = performance.now();
       let dt = (now - last) / 1000; last = now;
       if (!(dt >= 0)) dt = 0;
       dt = Math.min(dt, MAX_FRAME);
@@ -61,12 +62,15 @@
       app.audio.update(app.world, ev);
       ev.length = 0;
 
-      app.render.update(dt);
+      app.render.update(dt, acc / STEP);
       const I = app.input;
       const joy = I.joyActive ? { cx: I.cx, cy: I.cy, px: I.px, py: I.py, R: cfg.joyRadius, dead: cfg.joyDead, thr: inp.throttle } : null;
       app.render.draw(acc / STEP, { joy });
       app.ui.update(dt, app.world, app.stats);
       app.stats.frames++;
+      // время работы кадра в JS (без работы видеочипа) — для отладки
+      const ms = performance.now() - tStart;
+      app.stats.cpuMs = app.stats.cpuMs === undefined ? ms : app.stats.cpuMs + (ms - app.stats.cpuMs) * 0.05;
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

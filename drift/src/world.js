@@ -64,12 +64,15 @@
       this.car.reset(s.x, s.y, s.h);
       this.events = this.car.pt.events;
       for (const c of this.track.cones) { c.x = c.x0; c.y = c.y0; c.vx = c.vy = 0; c.a = 0; c.va = 0; c.down = false; }
+      this.car.px = undefined;
       this.events.push({ type: 'reset', t: this.time });
     }
 
     step(dt, inp) {
       this.time += dt;
       const car = this.car;
+      // поза до шага — для сглаживания отрисовки между шагами физики
+      car.px = car.x; car.py = car.y; car.ph = car.h; car.pst = car.steer;
       car.step(dt, inp);
       this._walls();
       this._cones(dt);
