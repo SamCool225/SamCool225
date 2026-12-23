@@ -1,0 +1,142 @@
+// Полигон и мир: разметка, конусы, ограждения, столкновения, шаг симуляции.
+// Мир ничего не знает о звуке и рендере: они только читают состояние и события.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {});
+  const { clamp } = DR.util;
+
+  // Размер площадки, м. Ось x вправо, y вниз (как экран).
+  const LOT = { x0: -160, y0: -330, x1: 160, y1: 90 };
+  const SPAWN = { x: 0, y: 40, h: -Math.PI / 2 };
+
+  function buildTrack() {
+    const t = { lot: LOT, spawn: SPAWN, lines: [], dashes: [], circles: [], texts: [], cones: [], zones: [] };
+    // прямая для разгона вдоль x = -110 от y = 60 до y = -300
+    const sx = -70;
+    t.lines.push([sx - 7, 70, sx - 7, -310], [sx + 7, 70, sx + 7, -310]);
+    t.lines.push([sx - 7, 55, sx + 7, 55]); // старт
+    for (let d = 100; d <= 300; d += 100) {
+      const y = 55 - d;
+      t.lines.push([sx - 7, y, sx + 7, y]);
+      t.texts.push([sx + 10, y, d + ' м']);
+    }
+    for (let y = 50; y > -305; y -= 12) t.dashes.push([sx, y, sx, y - 6]);
+    t.texts.push([sx, 64, 'СТАРТ']);
+    // восьмёрка: две окружности R=16 м, касаются в точке (0,-120)
+    const R = 15, EY = -45;
+    t.circles.push([0, EY - R, R, 'eight'], [0, EY + R, R, 'eight']);
+    t.circles.push([0, EY - R, 1.2, 'dot'], [0, EY + R, 1.2, 'dot']);
+    t.texts.push([22, EY, '8']);
+    // перекладка: линия конусов через 14 м
+    for (let i = 0; i < 9; i++) t.cones.push({ x: 48, y: 30 - i * 14 });
+    t.texts.push([48, 42, 'ПЕРЕКЛАДКА']);
+    // два широких поворота: дуга-дорога в верхней части, ширина 16 м
+    const roads = [];
+    roads.push({ cx: 60, cy: -235, r: 55, a0: Math.PI, a1: Math.PI * 2 });
+    roads.push({ cx: -20, cy: -235, r: 25, a0: 0, a1: Math.PI });
+    t.roads = roads;
+    // конусы по внутренней кромке поворотов
+    for (const rd of roads) {
+      for (let k = 0; k <= 6; k++) {
+        const a = rd.a0 + (rd.a1 - rd.a0) * k / 6;
+        t.cones.push({ x: rd.cx + Math.cos(a) * (rd.r - 9), y: rd.cy + Math.sin(a) * (rd.r - 9) });
+      }
+    }
+    // площадка «звуковой стенд» — просто зона, где удобно стоять и газовать
+    t.zones.push({ x: -28, y: 50, w: 20, h: 14, label: 'СТОЯНКА' });
+    for (const c of t.cones) { c.x0 = c.x; c.y0 = c.y; c.vx = 0; c.vy = 0; c.a = 0; c.va = 0; c.down = false; }
+    return t;
+  }
+
+  class World {
+    constructor(cfg) {
+      this.cfg = cfg;
+      this.track = buildTrack();
+      this.car = new DR.Car(cfg);
+      this.time = 0;
+      this.events = this.car.pt.events; // общий поток событий
+      this.tmpCorners = [];
+      this.resetCar();
+    }
+
+    resetCar() {
+      const s = this.track.spawn;
+      this.car.reset(s.x, s.y, s.h);
+      this.events = this.car.pt.events;
+      for (const c of this.track.cones) { c.x = c.x0; c.y = c.y0; c.vx = c.vy = 0; c.a = 0; c.va = 0; c.down = false; }
+      this.events.push({ type: 'reset', t: this.time });
+    }
+
+    step(dt, inp) {
+      this.time += dt;
+      const car = this.car;
+      car.step(dt, inp);
+      this._walls();
+      this._cones(dt);
+      if (this.events.length > 400) this.events.splice(0, this.events.length - 400);
+    }
+
+    _walls() {
+      const car = this.car, L = this.track.lot;
+      const p = car.corners(this.tmpCorners);
+      let hit = 0;
+      for (let i = 0; i < p.length; i += 2) {
+        const x = p[i], y = p[i + 1];
+        let nx = 0, ny = 0, pen = 0;
+        if (x < L.x0) { nx = 1; pen = L.x0 - x; }
+        else if (x > L.x1) { nx = -1; pen = x - L.x1; }
+        if (y < L.y0) { ny = 1; pen = Math.max(pen, L.y0 - y); }
+        else if (y > L.y1) { ny = -1; pen = Math.max(pen, y - L.y1); }
+        if (pen > 0) {
+          const n = Math.hypot(nx, ny); nx /= n; ny /= n;
+          car.x += nx * pen; car.y += ny * pen;
+          hit = Math.max(hit, car.impulse(x, y, nx, ny, 0.25, 0.5));
+        }
+      }
+      if (hit > 1.2) this.events.push({ type: 'impact', t: this.time, v: hit, kind: 'wall' });
+    }
+
+    _cones(dt) {
+      const car = this.car;
+      const c = Math.cos(car.h), s = Math.sin(car.h);
+      for (const k of this.track.cones) {
+        // локальные координаты конуса относительно машины
+        const dx = k.x - car.x, dy = k.y - car.y;
+        if (dx * dx + dy * dy < 16) {
+          const lx = dx * c + dy * s, ly = -dx * s + dy * c;
+          const hx = 2.2 + 0.25, hy = 0.92 + 0.25;
+          if (Math.abs(lx) < hx && Math.abs(ly) < hy) {
+            // вытолкнуть по ближайшей стороне
+            const px = hx - Math.abs(lx), py = hy - Math.abs(ly);
+            let nlx = 0, nly = 0;
+            if (px < py) nlx = Math.sign(lx); else nly = Math.sign(ly);
+            const nx = nlx * c - nly * s, ny = nlx * s + nly * c;
+            const push = (px < py ? px : py) + 0.02;
+            k.x += nx * push; k.y += ny * push;
+            const vrx = k.vx - (car.vx - car.r * dy), vry = k.vy - (car.vy + car.r * dx);
+            const vn = vrx * nx + vry * ny;
+            if (vn < 0) {
+              k.vx -= vn * nx * 1.6; k.vy -= vn * ny * 1.6;
+              k.va += (lx * ly > 0 ? 1 : -1) * Math.min(20, -vn * 3);
+              if (-vn > 2) k.down = true;
+              car.vx *= 0.998; car.vy *= 0.998;
+              if (-vn > 1) this.events.push({ type: 'impact', t: this.time, v: -vn * 0.25, kind: 'cone' });
+            }
+          }
+        }
+        if (k.vx || k.vy || k.va) {
+          k.x += k.vx * dt; k.y += k.vy * dt; k.a += k.va * dt;
+          const f = Math.exp(-(k.down ? 2.2 : 3.5) * dt);
+          k.vx *= f; k.vy *= f; k.va *= Math.exp(-3 * dt);
+          if (Math.abs(k.vx) + Math.abs(k.vy) < 0.02) { k.vx = 0; k.vy = 0; }
+          if (Math.abs(k.va) < 0.05) k.va = 0;
+          const L = this.track.lot;
+          k.x = clamp(k.x, L.x0 + 0.3, L.x1 - 0.3); k.y = clamp(k.y, L.y0 + 0.3, L.y1 - 0.3);
+        }
+      }
+    }
+  }
+
+  DR.World = World;
+  DR.buildTrack = buildTrack;
+})(typeof window !== 'undefined' ? window : globalThis);
