@@ -1590,15 +1590,15 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
       // дым от задних колёс при пробуксовке и заносе
       const smokeRate = clamp(car.skidR * 1.3 + car.slipVel / 10, 0, 2) * (car.speed > 1 || car.slipVel > 2 ? 1 : 0);
       if (smokeRate > 0.15) {
-        const n = smokeRate * 60 * dt;
+        const n = smokeRate * 28 * dt;
         this._smokeAcc = (this._smokeAcc || 0) + n;
         while (this._smokeAcc >= 1 && this.smoke.length < 260) {
           this._smokeAcc -= 1;
           const p = wheel(-1.5, (Math.random() - 0.5) * 1.8);
-          this.smoke.push({ x: p[0], y: p[1], vx: car.vx * 0.25 + (Math.random() - 0.5) * 1.5, vy: car.vy * 0.25 + (Math.random() - 0.5) * 1.5, r: 0.6, life: 1.4 + Math.random() * 1.2, t: 0, a: 0.22 * clamp(smokeRate, 0.3, 1) });
+          this.smoke.push({ x: p[0], y: p[1], vx: car.vx * 0.25 + (Math.random() - 0.5) * 1.5, vy: car.vy * 0.25 + (Math.random() - 0.5) * 1.5, r: 0.5, life: 1.1 + Math.random() * 0.9, t: 0, a: 0.11 * clamp(smokeRate, 0.3, 1) });
         }
       }
-      for (const p of this.smoke) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.exp(-1.5 * dt); p.vy *= Math.exp(-1.5 * dt); p.r += dt * 1.6; }
+      for (const p of this.smoke) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.exp(-1.5 * dt); p.vy *= Math.exp(-1.5 * dt); p.r += dt * 1.9; }
       this.smoke = this.smoke.filter(p => p.t < p.life);
 
       // камера: упреждение по скорости, плавно, без вращения
