@@ -48,7 +48,7 @@
       this.pad = pad; root.appendChild(pad);
 
       // --- подсказка ---
-      this.hint = h('div', 'hint', 'Коснись свободного места и веди палец туда, куда ехать.<br>Чем дальше палец от точки касания — тем больше газ.');
+      this.hint = h('div', 'hint', 'Веди палец в сторону поворота. Дальше от центра — больше газ.<br>Для заноса резко смени направление на полном газу.');
       root.appendChild(this.hint);
 
       // --- настройки ---
@@ -64,7 +64,7 @@
       const panel = h('div', 'settings');
       shield(panel);
       const head = h('div', 'shead');
-      head.innerHTML = '<b>Настройки на ходу</b>';
+      head.innerHTML = '<b>Полигон · ARC 02</b>';
       const close = h('button', 'btn', '✕'); close.addEventListener('click', () => this.toggleSettings(false));
       head.appendChild(close); panel.appendChild(head);
       const body = h('div', 'sbody'); panel.appendChild(body);
@@ -139,7 +139,7 @@
       this.t = 0;
       const car = world.car, pt = car.pt, b = car.boost, cfg = this.cfg;
       this.el.spd.textContent = Math.round(car.speed * 3.6);
-      this.el.gear.textContent = pt.mode === 'neutral' ? 'N' : pt.mode === 'shift' ? '·' : String(pt.gear);
+      this.el.gear.textContent = car.unstick>0 ? 'R' : pt.mode === 'neutral' ? 'N' : pt.mode === 'shift' ? '·' : String(pt.gear);
       const rf = clamp(pt.rpm / (cfg.limiterRpm + 300), 0, 1);
       this.el.rpmBar.style.width = (rf * 100).toFixed(1) + '%';
       this.el.rpmBar.classList.toggle('cut', pt.cut);

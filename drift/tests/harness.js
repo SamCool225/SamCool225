@@ -19,7 +19,9 @@ function load() {
 
 function makeWorld(overrides) {
   const DR = load();
-  const cfg = Object.assign(DR.loadSettings(), overrides || {});
+  // HANDLING=arcade|classic — какую модель шасси проверять (по умолчанию как в игре)
+  const base = process.env.HANDLING ? { handling: process.env.HANDLING } : {};
+  const cfg = Object.assign(DR.loadSettings(), base, overrides || {});
   const world = new DR.World(cfg);
   world.events.length = 0;
   return { DR, cfg, world };

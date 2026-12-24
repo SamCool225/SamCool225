@@ -20,7 +20,8 @@
       app.audio.applyVolumes();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => DR.saveSettings(cfg), 300);
-      if (key === 'boostType' || key === '*') app.world.car.boost.events.push({ type: 'cancel', t: app.world.time });
+      if (key === 'boostType' || key === '*' || key === 'bovProfile') app.world.car.boost._cancel();
+      if (key === 'handling' || key==='*') { app.world.car.arcTurn = 0; app.world.car.unstick = 0; }
     };
     app.resetCar = () => { app.world.resetCar(); app.render.clearSkids(); app.input.reset(); };
     app.ui = new DR.UI(document.getElementById('ui'), app);
@@ -28,7 +29,7 @@
     app.input.onGesture = () => {
       app.audio.unlock();
       app.ui.hideHint();
-      if (app.audio.ready) app.stats.audio = app.audio.bank.source === 'embedded' ? 'эталонный банк' : 'временный банк';
+      if (app.audio.ready) app.stats.audio = app.audio.bank.source === 'embedded' ? 'Turbo Live · PCM16' : 'временный банк';
     };
 
     const onResize = () => { app.render.resize(); app.input.reset(); };
@@ -40,6 +41,10 @@
       app.audio.setHidden(hidden);
       // пропущенные за время сна события не воспроизводим
       app.world.events.length = 0;
+      if(hidden) {
+        const b=app.world.car.boost;
+        b.tail=false; b.surge.active=false; b.hist.length=0;
+      }
       last = performance.now(); acc = 0;
     });
 

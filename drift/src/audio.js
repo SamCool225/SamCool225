@@ -23,6 +23,7 @@
       try { this.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { this.ctx = new AC(); }
       this.stats.contexts++;
       this._build();
+      if (this.ctx.state === "suspended") this.ctx.resume();
     }
 
     _build() {
@@ -51,11 +52,11 @@
       // турбина: свист и воздух микшируются независимо
       this.whistle = loop(this.bank.whistle);
       this.whHP = filt('highpass', 1400, 0.7);
-      this.whPeak = filt('peaking', 3600, 1.2); this.whPeak.gain.value = 5;
+      this.whPeak = filt('peaking', 3600, 1.2); this.whPeak.gain.value = .3;
       this.whG = g(0);
       this.whistle.connect(this.whHP); this.whHP.connect(this.whPeak); this.whPeak.connect(this.whG); this.whG.connect(this.master);
       this.air = loop(this.bank.air);
-      this.airBP = filt('bandpass', 900, 0.8);
+      this.airBP = filt('lowpass', 8600, 0.7);
       this.airG = g(0);
       this.air.connect(this.airBP); this.airBP.connect(this.airG); this.airG.connect(this.master);
       // перепуск выхлопа (wastegate) — отдельный шипящий слой
@@ -81,7 +82,7 @@
       this.scrub.connect(this.scrubLP); this.scrubLP.connect(this.scrubG); this.scrubG.connect(this.master);
 
       // шины одноразовых событий
-      this.flutterBus = g(1); this.flutterLP = filt('lowpass', 6000, 0.7);
+      this.flutterBus = g(1); this.flutterLP = filt('lowpass', 10500, 0.7);
       this.flutterBus.connect(this.flutterLP); this.flutterLP.connect(this.master);
       this.bovBus = g(1); this.bovBus.connect(this.master);
       this.fxBus = g(0.8); this.fxBus.connect(this.master);
@@ -126,6 +127,16 @@
 
       // --- двигатель ---
       const fire = pt.rpm / 60 * c.cylinders / 2;
+      if(this.bank.motorSamples){
+        const ratio=clamp((pt.rpm-1250)/2350,0,1);
+        const blend=ratio*ratio*(3-2*ratio);
+        const vol=(.37+.23*rpmF+.36*load)*ev*(pt.cut ? .48:1);
+        set(this.engOn.playbackRate,clamp(fire/135,.27,2.5),.022);
+        set(this.engOff.playbackRate,clamp(fire/62,.35,2.25),.022);
+        set(this.engOnG.gain,vol*Math.sqrt(blend)*.83,.022);
+        set(this.engOffG.gain,vol*Math.sqrt(1-blend)*.93,.025);
+        set(this.engLP.frequency,670+load*1200+rpmF*670,.028);
+      } else {
       const rate = clamp(fire / this.bank.engineFireHz, 0.2, 6);
       set(this.engOn.playbackRate, rate, 0.012); set(this.engOff.playbackRate, rate, 0.012);
       const loud = (0.32 + 0.68 * rpmF) * ev;
@@ -134,16 +145,27 @@
       set(this.engOffG.gain, loud * (1 - 0.65 * load) * 0.38, 0.03);
       set(this.engLP.frequency, 450 + 3800 * (0.35 * load + 0.65 * rpmF * (0.4 + 0.6 * load)), 0.03);
 
+      }
       // --- турбина ---
       const type = c.boostType;
       const rotor = clamp(b.rotor, 0, 1.15);
       if (type === 'turbo') {
+        if(this.bank.motorSamples){
+          const gas=clamp(pt.plate,0,1), r=clamp(rotor,0,1);
+          const mod=1+.004*Math.sin(17*now)+.003*Math.sin(8*now);
+          set(this.whistle.playbackRate,(.365+.897*r)*mod,.017);
+          set(this.whG.gain,c.whistleVol*r*(.13+.41*gas+.27*gas*Math.sin(r*Math.PI)),.026);
+          set(this.air.playbackRate,.56+.6*r,.017);
+          set(this.airBP.frequency,9300,.035);
+          set(this.airG.gain,c.whistleVol*(.57*gas*(.3+.7*r)+.125*r*r),.023);
+        } else {
         const f = c.whistleMinHz + (c.whistleMaxHz - c.whistleMinHz) * clamp(rotor, 0, 1.1);
         set(this.whistle.playbackRate, clamp(f / this.bank.whistleBaseHz, 0.1, 8), 0.02);
         const wv = c.whistleVol * 0.26 * rotor * rotor * (0.3 + 0.7 * clamp(b.pressure, 0, 1)) * (0.55 + 0.45 * load);
         set(this.whG.gain, wv, 0.03);
         set(this.airBP.frequency, 450 + 2600 * rotor, 0.04);
         set(this.airG.gain, c.whistleVol * 0.2 * rotor * (0.25 + 0.75 * clamp(b.pressure, 0, 1)), 0.04);
+        }
         set(this.wgG.gain, c.whistleVol * 0.12 * b.wastegate * clamp(b.pressure, 0, 1), 0.04);
         set(this.scG.gain, 0, 0.05);
       } else if (type === 'sc') {
@@ -165,7 +187,7 @@
       set(this.scrubG.gain, c.tireVol * 0.25 * clamp(car.slipVel / 8, 0, 1), 0.04);
 
       // --- события ---
-      const base = now + 0.025;
+      const base = now + 0.010;
       for (const e of events) {
         const at = Math.max(now + 0.005, base + (e.t - this.simT));
         if (e.type === 'pulse' && type === 'turbo') this._pulse(e, at);
@@ -195,7 +217,7 @@
 
     _pulse(e, at) {
       this.stats.pulses++;
-      const amp = clamp(e.amp, 0, 1.2) * (e.idx === 0 ? 0.9 : 0.75);
+      const amp = clamp(.9*e.amp+.06, 0, 1.2) * (e.idx === 0 ? 1.08 : .89);
       this._oneShot(this.bank.p[e.idx], amp, e.pitch, at, this.flutterBus, 'pulse');
     }
 

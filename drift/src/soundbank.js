@@ -197,6 +197,16 @@
     create(ctx) {
       const bank = { source: 'procedural', missing: [] };
       const E = G.DR && G.DR.BANK_DATA;
+      if (E && E.motorLow && E.motorHigh && E.air && E.whistle &&
+          E.blowoff && E.valvehiss && [0,1,2,3,4].every(i=>E['p'+i])) {
+        const pcm = key=>decodePCM16(E[key],ctx,E.sampleRate);
+        bank.source='embedded';
+        bank.air=pcm('air'); bank.whistle=pcm('whistle'); bank.whistleBaseHz=E.whistleBaseHz;
+        bank.p=[0,1,2,3,4].map(i=>pcm('p'+i));
+        bank.bovSoft=pcm('valvehiss');bank.bovSharp=pcm('blowoff');
+        bank.engineOn=pcm('motorHigh');bank.engineOff=pcm('motorLow');
+        bank.motorSamples=true;
+      } else {
       const w = genWhistle(ctx);
       bank.whistle = w.buf; bank.whistleBaseHz = w.base;
       bank.air = genAir(ctx);
@@ -219,6 +229,7 @@
       }
       const eOn = genEngine(ctx, true), eOff = genEngine(ctx, false);
       bank.engineOn = eOn.buf; bank.engineOff = eOff.buf; bank.engineFireHz = eOn.fire;
+      }
       bank.tire = genTire(ctx);
       bank.clunk = genThump(ctx, 0.07, 140);
       bank.thump = genThump(ctx, 0.25, 70);

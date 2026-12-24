@@ -147,7 +147,7 @@
     _shift(dir, cfg) {
       this.gear += dir;
       this.mode = 'shift';
-      this.shiftT = cfg.shiftTime * (dir < 0 ? 0.7 : 1);
+      this.shiftT = cfg.shiftTime * (cfg.handling==="arcade" ? .55 : 1) * (dir < 0 ? 0.7 : 1);
       this.cooldown = cfg.shiftTime + 0.45;
       this.limiterHold = 0;
       this.events.push({ type: 'shift', dir, gear: this.gear, t: this.boost.t });

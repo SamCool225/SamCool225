@@ -21,7 +21,7 @@
     reset(x, y, h) {
       this.x = x; this.y = y; this.h = h;
       this.vx = 0; this.vy = 0; this.r = 0;
-      this.steer = 0; this.steerSign = 1;
+      this.steer = 0; this.steerSign = 1; this.arcTurn = 0; this.arcSlip = 0; this.unstick = 0;
       this.slipVel = 0;
       this.ax = 0; this.ay = 0;           // сглаженные ускорения в осях кузова
       this.u = 0; this.w = 0; this.beta = 0; this.speed = 0;
@@ -43,6 +43,13 @@
       let w = -this.vx * s + this.vy * c;     // вправо (экран: y вниз)
       const speed = Math.hypot(u, w);
 
+      if(cfg.handling==='arcade' && this.unstick>0 && inp.hasDir && inp.throttle>.08 && !inp.neutral){
+        this.x+=this.vx*dt; this.y+=this.vy*dt;
+        this.pt.pre(dt,.16,true,0,cfg);
+        this.pt.post(dt,0,false,cfg);
+        this.boost.update(dt,.16,this.pt.rpm,this.pt.load,cfg);
+        this.skidF=this.skidR=0;return;
+      }
       // --- руль ---
       // Колёса направляются так, чтобы передняя ось тянула скорость к цели:
       // базой служит направление скорости передней оси, к нему добавляется
@@ -87,10 +94,12 @@
       const muF = mu * cfg.frontGrip * FzF, muR = mu * cfg.rearGrip * FzR;
 
       // --- привод (задний) ---
-      const surf = u + this.slipVel;
+      const surf = (cfg.handling==='arcade' ? Math.max(u,speed*.89) : u) + this.slipVel;
       const d = this.pt.pre(dt, inp.throttle, !!inp.neutral, surf, cfg);
+      const arcade = cfg.handling === 'arcade';
       let Fx;
       const FgripLimit = muR;
+      if (!arcade) {
       if (d.locked && this.slipVel < 0.05) {
         // колёса держат: сила на дорогу с учётом инерции мотора
         const Fground = d.driveF * m / (m + d.meq);
@@ -105,6 +114,22 @@
         Fx = clamp(d.driveF, -FgripLimit, FgripLimit);
       }
       this.slipVel = clamp(this.slipVel, 0, 60);
+      }
+
+      // В аркаде передача меняется по скорости, а короткое проскальзывание
+      // в повороте добавляется к оборотам ведущих колёс. Нет зависания на отсечке.
+      if (arcade) {
+        const pedal = inp.neutral ? 0 : inp.throttle;
+        const slide = clamp(Math.abs(this.beta) / deg(30),0,1);
+        const wheelSpin = Math.max(0, d.driveF - muR) / m;
+        const wheelTarget = pedal * (Math.min(1.45, wheelSpin * .38) + slide * Math.min(3.4,speed*.16));
+        
+        this.slipVel = this.arcSlip = (this.arcSlip || 0) + (wheelTarget - (this.arcSlip || 0)) * (1-Math.exp(-dt*12));
+        const delivered = d.driveF * m / (m + (d.locked ? d.meq : 0));
+        const gain = (1.43 + .68 * clamp(1-speed/25,0,1))*cfg.launch;
+        const cap = m * 11.7 * (muR / (m*GRAV*a/L))**.6;
+        Fx = delivered > 0 ? Math.min(cap,delivered*gain) : Math.max(-muR,delivered);
+      }
 
       // --- боковые силы ---
       const uDen = Math.max(Math.abs(u), 2.5);
@@ -131,9 +156,48 @@
       this.dbg = { FyF, FyR, Fx, Mz, FzF, FzR, availR };
       // --- интегрирование (полунеявный Эйлер) ---
       const Fwx = Fbx * c - Fby * s, Fwy = Fbx * s + Fby * c;
+      if (arcade) {
+        // У траектории и кузова разные ограничения. Курс сближается с
+        // вектором пальца, а кузов опережает траекторию под тягой.
+        const gas = inp.neutral ? 0 : inp.throttle;
+        const course = speed > .45 ? Math.atan2(this.vy,this.vx) : this.h;
+        let err = inp.hasDir ? wrap(Math.atan2(inp.dirY,inp.dirX)-course) : 0;
+        if (Math.abs(err)>deg(165)) err = this.steerSign*Math.abs(err);
+        if (!inp.hasDir && u>0) err = wrap(this.h-course)*.16;
+        const scale = clamp(Math.pow(1300/m,.24)*Math.sqrt(2.6/L),.65,1.32);
+        const moving = clamp(speed/6,0,1);
+        const sensitivity = Math.sqrt(cfg.steerSpeed)*scale;
+        const maxTurn = Math.min(speed/L*Math.tan(deg(cfg.steerLockDeg)), 3.9/(1+speed*.047)) *
+          Math.sqrt(mu*cfg.frontGrip/1.05)*sensitivity;
+        const command = clamp(err*5.2,-maxTurn,maxTurn);
+        const changing = command*this.arcTurn<0;
+        const tauTurn = (changing ? .048:.081) / Math.sqrt(cfg.flick*cfg.steerSpeed);
+        this.arcTurn += (command-this.arcTurn)*(1-Math.exp(-dt/tauTurn));
+        const turn = clamp(this.arcTurn,-maxTurn,maxTurn);
+        const demand = clamp(Math.abs(err)/deg(50),0,1);
+        const breakaway = clamp((speed-3)/10,0,1) * Math.pow(gas,.78) *
+          clamp((cfg.power*cfg.peakTorque/210)**.32*(1+this.boost.bar*.15),.35,1.4);
+        const desiredSlip = Math.sign(err) * deg(Math.min(cfg.driftMaxDeg,cfg.driftAngle*breakaway /
+          Math.sqrt(cfg.grip*cfg.rearGrip))) * Math.sin(demand*Math.PI/2);
+        const newDir = course + turn*dt;
+        const slipErr = wrap(course + desiredSlip - this.h);
+        const yawCap = (4.65 + 1.05 * gas) * moving * sensitivity * Math.sqrt(cfg.flick);
+        const yaw = clamp(turn+slipErr*9.6*cfg.flick,-yawCap,yawCap);
+        const time = (changing ? .032 : .054)*Math.sqrt(cfg.yawInertiaK)/Math.sqrt(cfg.flick);
+        this.r += (yaw-this.r)*(1-Math.exp(-dt/time));
+        this.r *= Math.exp(-dt*(1-moving)*3);
+        const cornerLoss = Math.abs(turn)*speed*(.045+.071*clamp(Math.abs(this.beta)/.6,0,1));
+        const resist = cfg.rollCrr*GRAV+.6*cfg.dragCdA*speed*speed/m;
+        const forward = Math.max(0,Math.cos(wrap(course-this.h)));
+        const accel = Fx/m * (Fx>0 ? .68+.32*forward : 1);
+        const nextSpeed = Math.max(0,speed + (accel-resist-cornerLoss)*dt);
+        this.vx = nextSpeed*Math.cos(newDir); this.vy = nextSpeed*Math.sin(newDir);
+      } else {
+      this.arcTurn = 0; this.arcSlip = 0;
       this.vx += Fwx / m * dt;
       this.vy += Fwy / m * dt;
       this.r += Mz / Iz * dt;
+      }
       // на месте — без вращения и дрожи
       const sp2 = Math.hypot(this.vx, this.vy);
       if (sp2 < 0.4 && d.driveF < 50) { this.vx *= Math.exp(-6 * dt); this.vy *= Math.exp(-6 * dt); }
@@ -158,7 +222,8 @@
       this.skidR = clamp(Math.max((Math.abs(alphaR) - pk * 0.9) / (pk * 2.5), this.slipVel / 6) * clamp(this.speed / 4 + this.slipVel / 4, 0, 1), 0, 1);
       this.skidF = clamp((Math.abs(alphaF) - pk) / (pk * 3) * clamp(this.speed / 5, 0, 1), 0, 1);
 
-      this.pt.post(dt, this.u + this.slipVel, sliding, cfg);
+      const wheelV = arcade ? Math.max(this.u,this.speed*.89) : this.u;
+      this.pt.post(dt, wheelV + this.slipVel, arcade ? false : sliding, cfg);
       this.pt.boost.update(dt, this.pt.plate, this.pt.rpm, this.pt.load, cfg);
     }
 

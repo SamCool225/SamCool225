@@ -10,7 +10,7 @@
 
   const WINDOW = 0.08;     // с, окно анализа сброса газа
   const CLOSED = 0.15;     // газ ниже этого считаем закрытым
-  const REGAS = 0.25;      // газ выше этого отменяет серию импульсов
+  const REGAS = 0.165;      // газ выше этого отменяет серию импульсов
 
   class Boost {
     constructor() { this.reset(); }
@@ -27,7 +27,7 @@
       this.t = 0;
       this.events = [];     // события для звука и тестов
       this.parasitic = 0;   // Н·м, затраты на привод нагнетателя
-      this.pulseCount = 0;
+      this.pulseCount = 0; this.lastThr = 0; this.tail = false;
     }
 
     torqueMult(cfg) { return 1 + this.bar * cfg.boostTorqueGain; }
@@ -38,6 +38,10 @@
       this.t += dt;
       const type = cfg.boostType;
       const rpmF = clamp(rpm / cfg.redlineRpm, 0, 1.1);
+      if (this.tail && (type !== 'turbo' || (thr > REGAS && thr>this.lastThr))) {
+        this._cancel(); this.bov=0;
+      }
+      this.lastThr=thr;
 
       // история газа по времени симуляции, а не по событиям сенсора
       const h = this.hist;
@@ -104,7 +108,7 @@
       let tmax = thr, tAtMax = this.t;
       for (let i = 0; i < h.length; i += 2) if (h[i + 1] > tmax) { tmax = h[i + 1]; tAtMax = h[i]; }
       const drop = tmax - thr;
-      if (!this.surge.active && thr < CLOSED && drop > 0.45 && this.pressure > 0.15) {
+      if (!this.surge.active && thr < CLOSED && drop > 0.45 && this.pressure > 0.082) {
         const rate = drop / Math.max(this.t - tAtMax, 0.008);
         const sharp = clamp(rate / 12, 0.3, 1);
         this._lift(sharp, cfg);
@@ -115,24 +119,25 @@
       const s = this.surge;
       if (s.active) {
         if (thr > REGAS) this._cancel();
-        else if (this.pressure < 0.09 || this.rotor < 0.15 || s.n >= 14) { s.active = false; this.events.push({ type: 'surgeEnd', t: this.t }); }
+        else if (this.pressure < 0.060 || this.rotor < 0.15 || s.n >= 14) { s.active = false; this.events.push({ type: 'surgeEnd', t: this.t }); }
         else {
           s.next -= dt;
           if (s.next <= 0) {
             const idx = s.n === 0 ? 0 : 1 + (this._rand() * 4 | 0);
-            const amp = clamp(Math.pow(this.pressure, 0.75) * (0.55 + 0.45 * s.sharp), 0, 1.2);
-            const pitch = 0.82 + 0.3 * clamp(this.rotor, 0, 1.1) + 0.08 * this.pressure;
+            const amp = clamp(Math.sqrt(this.pressure) * (0.55 + 0.45 * s.sharp), 0, 1.2);
+            const pitch = (0.77 + 0.35 * clamp(this.rotor, 0, 1.1) + 0.10 * this.pressure)*(0.98+.04*this._rand());
             this.events.push({ type: 'pulse', t: this.t, idx, amp, pitch, n: s.n });
             this.pulseCount++;
             s.n++;
             // по мере падения давления импульсы редеют
-            s.next = (0.042 + (1 - clamp(this.pressure, 0, 1)) * 0.09) * (1 + s.n * 0.035) / (0.85 + 0.3 * s.sharp);
+            s.next = .156-.069*clamp(this.pressure,0,1)+(s.n===1 ? .022:0)+this._rand()*.007;
           }
         }
       }
     }
 
     _lift(sharp, cfg) {
+      this.tail=true;
       const p = cfg.bovProfile;
       const flutter = p === 'flutter' || p === 'combo';
       const bovKind = p === 'soft' ? 'soft' : p === 'sharp' ? 'sharp' : p === 'combo' ? 'sharp' : null;
@@ -143,12 +148,12 @@
       }
       if (flutter) {
         const s = this.surge;
-        s.active = true; s.n = 0; s.sharp = sharp; s.next = 0.010;
+        s.active = true; s.n = 0; s.sharp = sharp; s.next = 0;
       }
     }
 
     _cancel() {
-      this.surge.active = false;
+      this.surge.active = false; this.tail=false;
       this.events.push({ type: 'cancel', t: this.t });
     }
 

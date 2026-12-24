@@ -11,7 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const KEYS = ['air', 'whistle', 'p0', 'p1', 'p2', 'p3', 'p4', 'blowoff', 'valvehiss'];
+const KEYS = ['air', 'whistle', 'p0', 'p1', 'p2', 'p3', 'p4', 'blowoff', 'valvehiss', 'motorHigh', 'motorLow'];
 const REQUIRED = ['air', 'whistle', 'p0', 'p1', 'p2', 'p3', 'p4'];
 const OUT = path.join(__dirname, '..', 'assets', 'bank.json');
 

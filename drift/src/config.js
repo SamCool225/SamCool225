@@ -10,6 +10,10 @@
   // показание в барах = pressure * maxBoostBar выбранной детали.
   DR.DEFAULTS = {
     // --- быстрые настройки игрока ---
+    handling: 'arcade',   // 'classic' оставляет исходный расчёт шасси
+    flick: 1,             // скорость перекладки
+    driftAngle: 32,       // ориентир для управляемого скольжения в градусах
+    launch: 1,            // усиление разгона аркадной модели
     grip: 1.0,            // множитель сцепления шин
     steerSpeed: 1.0,      // множитель скорости реакции руля
     power: 1.0,           // множитель крутящего момента двигателя
@@ -18,13 +22,13 @@
     boostType: 'turbo',   // 'na' | 'turbo' | 'sc'
     bovProfile: 'flutter',// 'soft' | 'sharp' | 'flutter' | 'combo'
     masterVol: 0.8,
-    engineVol: 0.8,
+    engineVol: 0.64,
     whistleVol: 0.8,
     flutterVol: 0.9,
     bovVol: 0.7,
-    tireVol: 0.6,
+    tireVol: 0.35,
     muted: false,
-    joyRadius: 72,        // радиус джойстика, CSS-пиксели
+    joyRadius: 60,        // радиус джойстика, CSS-пиксели
     joyDead: 0.12,        // мёртвая зона, доля радиуса
     gasPad: true,         // тестовая площадка «Газ» (нейтраль)
     padThrottle: 1.0,     // газ площадки
@@ -75,10 +79,10 @@
     // --- наддув ---
     turboSpool: 1.0,      // привод ротора от выхлопа
     turboDrag: 0.9,       // потери ротора (квадратичные)
-    turboBaseInertia: 0.55,
+    turboBaseInertia: 0.40,
     boostTorqueGain: 0.85,// прирост момента на 1 бар
     bovDropTau: 0.05,     // с, сброс давления через клапан
-    surgeDropTau: 0.22,   // с, сброс давления через компрессор (флаттер)
+    surgeDropTau: 0.34,   // с, сброс давления через компрессор (флаттер)
     scMaxBoostBar: 0.7,
     scParasitic: 0.07,    // доля пикового момента на привод нагнетателя
     whistleMinHz: 900,
@@ -89,6 +93,10 @@
   const pct = v => Math.round(v * 100) + '%';
   const x = v => '×' + v.toFixed(2);
   DR.SLIDERS = [
+    { g: 'Машина', k: 'handling', l: 'Управляемость', opts: [['arcade','Аркада'],['classic','Исходная']] },
+    { g: 'Машина', k: 'driftAngle', l: 'Занос · аркада', min: 10, max: 50, s: 1, f: v => v + '°' },
+    { g: 'Машина', k: 'flick', l: 'Перекладка · аркада', min: 0.5, max: 1.8, s: 0.05, f: x },
+    { g: 'Машина', k: 'launch', l: 'Разгон · аркада', min: 0.65, max: 1.5, s: 0.05, f: x },
     { g: 'Машина', k: 'grip', l: 'Сцепление шин', min: 0.5, max: 1.6, s: 0.01, f: x },
     { g: 'Машина', k: 'steerSpeed', l: 'Реакция руля', min: 0.3, max: 2.5, s: 0.01, f: x },
     { g: 'Машина', k: 'power', l: 'Мощность двигателя', min: 0.3, max: 3, s: 0.01, f: x },
@@ -154,7 +162,7 @@
     };
   })();
 
-  const KEY = 'drpoligon.settings.v1';
+  const KEY = 'drpoligon.arc.v2';
   DR.loadSettings = function () {
     const s = Object.assign({}, DR.DEFAULTS);
     const saved = DR.store.load(KEY);

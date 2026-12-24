@@ -105,12 +105,20 @@
       this.smoke = this.smoke.filter(p => p.t < p.life);
 
       // камера: упреждение по скорости, плавно, без вращения
-      const look = 0.55;
+      const arcade = this.cfg.handling === 'arcade';
+      const look = arcade ? .26 : .55;
       const tx = car.x + car.vx * look, ty = car.y + car.vy * look;
-      const k = 1 - Math.exp(-dt * 5);
+      const k = 1 - Math.exp(-dt * (arcade ? 8 : 5));
       this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k;
       const base = Math.min(this.W, this.H) / 400 * 15.5 * this.cfg.camZoom;
-      const zt = base / (1 + clamp(car.speed / 45, 0, 1.2) * 0.75);
+      const zt = arcade ? base*1.14/(1+clamp(car.speed/45,0,1.3)*.36)
+                        : base / (1 + clamp(car.speed / 45, 0, 1.2) * 0.75);
+      if(arcade){
+        // Ограничиваем отставание камеры на узком экране даже при резком развороте.
+        const lim = Math.max(1,Math.min(this.W,this.H)*.29/this.cam.zoom);
+        this.cam.x = car.x + clamp(this.cam.x-car.x,-lim,lim);
+        this.cam.y = car.y + clamp(this.cam.y-car.y,-lim,lim);
+      }
       this.cam.zoom += (zt - this.cam.zoom) * (1 - Math.exp(-dt * 1.5));
     }
 
