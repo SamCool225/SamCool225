@@ -86,6 +86,28 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
   .settings { width: min(60vw, 440px); }
 }
 
+
+.chal { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(70px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 12px; background: rgba(10,14,18,0.72); max-width: calc(100vw - 84px); box-sizing: border-box; }
+.chal b { font-size: 24px; font-variant-numeric: tabular-nums; min-width: 3.1em; }
+.chal span { font-size: 12px; opacity: .8; flex: 1; min-width: 0; }
+.run .dbg { margin-top: 64px; }
+.count { position: absolute; left: 50%; top: 30%; transform: translate(-50%,-50%); font-size: 120px; font-weight: 800; color: #ffd640; pointer-events: none !important; }
+.sheet { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(8,10,14,.72); overflow-y: auto; touch-action: pan-y; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
+.chal[hidden], .count[hidden], .sheet[hidden] { display: none; }
+.card { width: min(100%, 440px); box-sizing: border-box; margin: auto; padding: 14px; border-radius: 16px; background: #171c23; display: flex; flex-direction: column; gap: 10px; }
+.chead { display: flex; align-items: center; gap: 10px; } .chead > b { font-size: 20px; flex: 1; } .bal, .gold { color: #ffd640; font-weight: 700; }
+.card p { margin: 0; } .sub { font-size: 13px; color: #aab4bf; } .card small { font-size: 12px; color: #aab4bf; } .card small.gold { color: #ffd640; }
+.act { min-height: 48px; border: 0; border-radius: 12px; background: #ffd640; color: #15181c; font: 700 16px system-ui,sans-serif; padding: 0 16px; touch-action: manipulation; }
+.act.alt { background: #2b333d; color: #fff; } .act:disabled { background: #2b333d; color: #aab4bf; }
+.item { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: #20272f; } .grow { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.big { font-size: 44px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; } .badge { align-self: center; color: #3fe0c5; font-weight: 700; }
+.kv { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; } .kv b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cmp { padding: 10px 12px; border-radius: 12px; background: #20272f; display: flex; flex-direction: column; gap: 6px; } .good { color: #3fe0c5; font-weight: 700; text-align: right; } .bad { color: #ff9a7a; font-weight: 700; text-align: right; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .warn { font-size: 13px; color: #ffb36b; }
+.stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; } .stats > div { background: #20272f; border-radius: 12px; padding: 8px; display: flex; flex-direction: column; justify-content: space-between; gap: 2px; } .stats b { font-size: 17px; white-space: nowrap; } .stats .up b { color: #3fe0c5; } .stats .down b { color: #ff9a7a; }
+.part { padding: 12px; border-radius: 12px; background: #20272f; display: flex; flex-direction: column; gap: 10px; } .ptop { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; } .ptop i { grid-row: span 2; font-size: 26px; font-style: normal; color: #ffd640; }
+.levels { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; } .lv { min-height: 52px; border: 2px solid transparent; border-radius: 10px; background: #2b333d; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-family: inherit; } .lv.on { border-color: #3fe0c5; }
+@media (max-height: 480px) { .card { width: min(100%, 640px); } .big { font-size: 32px; } .count { font-size: 80px; } }
 </style>
 </head>
 <body>
@@ -613,7 +635,9 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
       const f = rpm / cfg.redlineRpm;
       const tpk = cfg.peakTorque * cfg.power;
       const shape=cfg.engine==='skyline'?RB26:cfg.engine==='hellcat'?HEMI:cfg.engine==='camaro'?LT1:CURVE;
-      const drive = Math.pow(thr,.6)*curve(f,shape)*tpk*this.boost.torqueMult(cfg);
+      let drive = Math.pow(thr,.6)*curve(f,shape)*tpk*this.boost.torqueMult(cfg);
+      // тюнинг: прибавка к тяге по форме деталей, коэффициент подобран на стенде (DR.buildTune)
+      if (this.tune) drive *= 1 + this.tune.k * this.tune.shape(f);
       const fric = tpk * cfg.engineFriction * (0.35 + 0.65 * clamp(f, 0, 1.2)) * (1 - 0.7 * thr);
       return drive - fric - this.boost.parasitic;
     }
@@ -1096,8 +1120,8 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
       this.resetCar();
     }
 
-    resetCar() {
-      const s = this.track.spawn;
+    resetCar(at) {
+      const s = at || this.track.spawn;
       this.car.reset(s.x, s.y, s.h);
       this.events = this.car.pt.events;
       this.car.boost.t = this.time;
@@ -1609,11 +1633,14 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
       this.applyVolumes();
     }
 
+    // приглушение за меню
+    setDuck(v) { this.duck = v; this.applyVolumes(); }
+
     applyVolumes() {
       if (!this.ready) return;
       const c = this.cfg, now = this.ctx.currentTime;
-      const v = c.muted ? 0 : c.masterVol;
-      this.master.gain.setTargetAtTime(v, now, 0.03);
+      const v = c.muted ? 0 : c.masterVol * (this.duck === undefined ? 1 : this.duck);
+      this.master.gain.setTargetAtTime(v, now, this.duck === 0 ? 0.12 : 0.03);
       this.engBus.gain.setTargetAtTime(this.bank.engine ? c.engineVol : .6,now,.02);
       this.flutterBus.gain.setTargetAtTime(c.flutterVol, now, 0.03);
       this.chirpBus.gain.setTargetAtTime(c.whistleVol, now, 0.015);
@@ -1958,6 +1985,221 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
   }
 
   DR.Audio = Audio;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- progress.js ----
+// Карьерные данные и логика без DOM: каталог деталей, пределы моторов, стенд,
+// прогресс игрока, испытания. Все цены и коэффициенты — данные для быстрой правки.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {});
+  const { clamp } = DR.util;
+  const HP_PER_KW = 1.35962;
+
+  // Испытания. Координаты в метрах, движение к меньшему Y.
+  DR.CHALLENGES = [
+    { id: 'straight300', title: 'Прямая 300 м', short: '300 м', goal: 'Проехать 300 м на время',
+      x: -70, startY: 55, finishY: -245, halfWidth: 14, spawnY: 63, countdown: 3,
+      reward: { first: 500, repeat: 200 } },
+  ];
+  DR.challengeById = id => DR.CHALLENGES.find(c => c.id === id) || null;
+
+  // Детали. share — доля запаса мощности на ступени II, ступень I даёт половину.
+  // shape(f) — где по оборотам (f = rpm/redline) работает прибавка.
+  const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  DR.PARTS = [
+    { id: 'intake', title: 'Впуск', icon: '≋', prices: [400, 900], share: 0.08,
+      note: 'Прибавка на средних и высоких оборотах',
+      shape: f => 0.25 + 0.75 * smooth(f, 0.3, 0.72) },
+  ];
+  DR.partById = id => DR.PARTS.find(p => p.id === id) || null;
+  DR.LEVEL_NAMES = ['Сток', 'I', 'II'];
+
+  // Пределы моторов. stockHp — замер стенда текущей сборки (см. tests/progress.test.cjs),
+  // maxHp строго выше штатной мощности. costMult — множитель цен деталей.
+  DR.ENGINE_LIMITS = {
+    v8:      { maxHp: 900,  costMult: 1 },
+    v12:     { maxHp: 1600, costMult: 1 },
+    race13:  { maxHp: 1900, costMult: 1 },
+    skyline: { maxHp: 1100, costMult: 1 },
+    hellcat: { maxHp: 1500, costMult: 1 },
+    camaro:  { maxHp: 1000, costMult: 1 },
+  };
+
+  // ---------- стенд ----------
+  // Мощность по оборотам при полном газе и установившемся наддуве.
+  // Использует тот же Powertrain.engineTorque и Boost.update, что и заезд.
+  DR.dyno = function (cfg, tune) {
+    const pt = new DR.Powertrain();
+    pt.tune = tune || null;
+    const out = { rpm: [], tq: [], hp: [], peakHp: 0, peakTq: 0, peakHpRpm: 0 };
+    const step = 100, H = 1 / 120;
+    for (let rpm = Math.ceil(cfg.idleRpm / step) * step; rpm <= cfg.limiterRpm; rpm += step) {
+      pt.boost.reset(); pt.rpm = rpm;
+      for (let i = 0; i < 360; i++) pt.boost.update(H, 1, rpm, 1, cfg);
+      const tq = pt.engineTorque(rpm, 1, cfg);
+      const hp = tq * rpm / 9550 * HP_PER_KW;
+      out.rpm.push(rpm); out.tq.push(tq); out.hp.push(hp);
+      if (hp > out.peakHp) { out.peakHp = hp; out.peakHpRpm = rpm; }
+      if (tq > out.peakTq) out.peakTq = tq;
+    }
+    return out;
+  };
+
+  // Сумма долей установленных деталей и форма прибавки.
+  DR.buildShares = function (installed) {
+    let sum = 0; const parts = [];
+    for (const p of DR.PARTS) {
+      const lv = installed && installed[p.id] | 0;
+      if (lv > 0) { const s = p.share * (lv === 1 ? 0.5 : 1); sum += s; parts.push({ p, s }); }
+    }
+    return { sum, parts };
+  };
+
+  // Подбор коэффициента k так, чтобы пик стенда совпал с целевым.
+  // Итог: drive *= 1 + k * shape(f), где shape — взвешенная по долям форма деталей.
+  const tuneCache = new Map();
+  DR.buildTune = function (cfg, installed) {
+    const { sum, parts } = DR.buildShares(installed);
+    const lim = DR.ENGINE_LIMITS[cfg.engine] || { maxHp: 1000 };
+    if (sum <= 0) return { tune: null, stockHp: null, targetHp: null, sum: 0 };
+    const key = [cfg.engine, cfg.boostType, cfg.peakTorque, cfg.power, cfg.redlineRpm, cfg.maxBoostBar,
+      cfg.engineFriction, cfg.boostTorqueGain, JSON.stringify(installed)].join('|');
+    if (tuneCache.has(key)) return tuneCache.get(key);
+    const base = DR.dyno(cfg, null), stock = base.peakHp;
+    const target = stock + Math.max(0, lim.maxHp - stock) * sum;
+    const shape = f => { let w = 0; for (const { p, s } of parts) w += s * p.shape(f); return w / sum; };
+    // наддув на стенде от тюнинга не зависит, момент линеен по k: хватает двух прогонов
+    const unit = DR.dyno(cfg, { k: 1, shape });
+    const peak = k => { let m = 0; for (let i = 0; i < base.hp.length; i++) m = Math.max(m, base.hp[i] + (unit.hp[i] - base.hp[i]) * k); return m; };
+    let lo = 0, hi = 8;
+    for (let i = 0; i < 50; i++) { const k = (lo + hi) / 2; if (peak(k) < target) lo = k; else hi = k; }
+    const res = { tune: { k: (lo + hi) / 2, shape }, stockHp: stock, targetHp: target, sum };
+    tuneCache.set(key, res);
+    return res;
+  };
+
+  // ---------- прогресс ----------
+  const PKEY = 'drpoligon.progress.v1';
+  const SCHEMA = 1;
+  const fresh = () => ({ schema: SCHEMA, balance: 0, cleared: {}, records: {}, last: {}, engines: {} });
+  DR.Progress = class {
+    constructor(store) {
+      this.store = store || DR.store;
+      this.data = fresh();
+      const saved = this.store.load(PKEY);
+      if (saved && typeof saved === 'object' && saved.schema === SCHEMA) {
+        const d = this.data;
+        if (Number.isFinite(saved.balance) && saved.balance >= 0) d.balance = Math.floor(saved.balance);
+        for (const k of ['cleared', 'records', 'last', 'engines']) if (saved[k] && typeof saved[k] === 'object') d[k] = saved[k];
+      }
+    }
+    get persistent() { return this.store.available; }
+    save() { return this.store.save(PKEY, this.data); }
+    get balance() { return this.data.balance; }
+    eng(id) {
+      const e = this.data.engines[id] || (this.data.engines[id] = { owned: {}, installed: {} });
+      e.owned = e.owned || {}; e.installed = e.installed || {};
+      return e;
+    }
+    installed(id) { return Object.assign({}, this.eng(id).installed); }
+    owned(id, part) { return this.eng(id).owned[part] | 0; }
+    level(id, part) { return this.eng(id).installed[part] | 0; }
+    price(id, part, lv) {
+      const p = DR.partById(part), m = (DR.ENGINE_LIMITS[id] || {}).costMult || 1;
+      if (!p || lv < 1) return 0;
+      const full = Math.round(p.prices[lv - 1] * m);
+      const have = this.owned(id, part);
+      if (have >= lv) return 0;
+      // покупка II при купленном I стоит разницу
+      return have > 0 ? full - Math.round(p.prices[have - 1] * m) : full;
+    }
+    // Купить (если нужно) и установить ступень lv. lv = 0 — вернуть сток, бесплатно.
+    install(id, part, lv) {
+      const p = DR.partById(part);
+      if (!p || lv < 0 || lv > p.prices.length) return { ok: false, reason: 'Нет такой детали' };
+      const e = this.eng(id);
+      const cost = this.price(id, part, lv);
+      if (cost > this.data.balance) return { ok: false, reason: 'Не хватает ' + (cost - this.data.balance) + ' кр', need: cost - this.data.balance };
+      this.data.balance -= cost;
+      if (lv > (e.owned[part] | 0)) e.owned[part] = lv;
+      if (lv === 0) delete e.installed[part]; else e.installed[part] = lv;
+      this.save();
+      return { ok: true, cost };
+    }
+    buildLabel(id) {
+      const inst = this.eng(id).installed, parts = [];
+      for (const p of DR.PARTS) if (inst[p.id]) parts.push(p.title + ' ' + DR.LEVEL_NAMES[inst[p.id]]);
+      return parts.length ? parts.join(', ') : 'Сток';
+    }
+    record(ch, id) { const r = this.data.records[ch]; return r && Number.isFinite(r[id]) ? r[id] : null; }
+    lastResult(ch, id) { const r = this.data.last[ch]; return r && r[id] ? r[id] : null; }
+    // Зачесть финиш. Вызывается ровно один раз на заезд (run.paid защищает от повтора).
+    finish(run) {
+      if (!run || run.paid) return null;
+      run.paid = true;
+      const def = DR.challengeById(run.ch), d = this.data;
+      const first = !d.cleared[run.ch];
+      const reward = first ? def.reward.first : def.reward.repeat;
+      const prevBest = this.record(run.ch, run.engine);
+      const prev = this.lastResult(run.ch, run.engine);
+      d.balance += reward;
+      d.cleared[run.ch] = true;
+      (d.records[run.ch] = d.records[run.ch] || {});
+      const pb = prevBest === null || run.time < prevBest;
+      if (pb) d.records[run.ch][run.engine] = run.time;
+      (d.last[run.ch] = d.last[run.ch] || {})[run.engine] = { time: run.time, build: run.build, speed: run.speed };
+      this.save();
+      return { reward, first, pb, prevBest, prev, best: d.records[run.ch][run.engine], balance: d.balance };
+    }
+  };
+
+  // ---------- испытание ----------
+  // Состояния: countdown → armed (ждём линию старта) → running → done | aborted.
+  DR.Challenge = class {
+    constructor(def, engine, build) {
+      this.def = def; this.state = 'countdown'; this.t = def.countdown;
+      this.run = { ch: def.id, engine, build, time: 0, speed: 0, paid: false };
+      this.t0 = 0; this.elapsed = 0;
+    }
+    get blocksDrive() { return this.state === 'countdown'; }
+    // Пересечение горизонтальной линии Y по отрезку между двумя шагами.
+    _cross(y0, y1, x0, x1, Y) {
+      if (!(y0 > Y && y1 <= Y)) return -1;
+      const f = (y0 - Y) / (y0 - y1);
+      const x = x0 + (x1 - x0) * f;
+      return Math.abs(x - this.def.x) <= this.def.halfWidth ? f : -1;
+    }
+    // Вызывается после каждого шага физики.
+    step(world, dt) {
+      const car = world.car, d = this.def;
+      if (this.state === 'countdown') {
+        this.t -= dt;
+        if (this.t <= 0) { this.state = 'armed'; this.t = 0; }
+        return null;
+      }
+      if (car.px === undefined) return null;
+      if (this.state === 'armed') {
+        const f = this._cross(car.py, car.y, car.px, car.x, d.startY);
+        if (f >= 0) { this.state = 'running'; this.t0 = world.time - dt * (1 - f); }
+      }
+      if (this.state === 'running') {
+        this.elapsed = world.time - this.t0;
+        const f = this._cross(car.py, car.y, car.px, car.x, d.finishY);
+        if (f >= 0) {
+          this.state = 'done';
+          this.run.time = world.time - dt * (1 - f) - this.t0;
+          this.run.speed = car.speed * 3.6;
+          this.elapsed = this.run.time;
+          return 'finish';
+        }
+      }
+      return null;
+    }
+    abort() { if (this.state !== 'done') this.state = 'aborted'; }
+  };
+
+  DR.fmtTime = t => (t === null || t === undefined) ? '—' : t.toFixed(3) + ' с';
 })(typeof window !== 'undefined' ? window : globalThis);
 
 // ---- input.js ----
@@ -2696,6 +2938,222 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
   DR.UI = UI;
 })(typeof window !== 'undefined' ? window : globalThis);
 
+// ---- career-ui.js ----
+// Экраны испытаний, результата и гаража. Вся логика и цены — в progress.js.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {});
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (cls, text, fn) => { const b = h('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const money = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' кр';
+  // смена этих настроек во время заезда делает результат несравнимым
+  const SAFE_KEYS = /Vol$|^(muted|quality|camZoom|showDebug|joyRadius|joyDead|gasPad|padThrottle|scg|scgTone|controls)$/;
+
+  class Career {
+    constructor(root, app) {
+      this.app = app; this.root = root;
+      this.progress = new DR.Progress();
+      this.challenge = null; this.result = null; this.view = null;
+      this.lastId = DR.CHALLENGES[0].id;
+      this.freezeT = 0; this.wasPaused = false; this.preview = {};
+      const bar = root.querySelector('.btns');
+      this.bGarage = btn('btn', '🔧', () => this.open('garage')); this.bGarage.title = 'Гараж';
+      this.bRace = btn('btn', '🏁', () => this.open('list')); this.bRace.title = 'Испытания';
+      bar.prepend(this.bRace, this.bGarage);
+      // строка заезда
+      const hud = this.hud = h('div', 'chal'); hud.hidden = true;
+      this.hTime = h('b', null, '0.00'); this.hInfo = h('span');
+      hud.append(this.hTime, this.hInfo,
+        btn('btn', '⟲', () => this.start(this.challenge.def.id)), btn('btn', '⏸', () => this.open('pause')));
+      hud.children[2].title = 'Заново'; hud.children[3].title = 'Пауза';
+      this.count = h('div', 'count'); this.count.hidden = true;
+      this.sheet = h('div', 'sheet'); this.sheet.hidden = true;
+      root.append(hud, this.count, this.sheet);
+      this.refreshTune();
+    }
+
+    get running() { const c = this.challenge; return !!c && c.state !== 'done' && c.state !== 'aborted'; }
+    get paused() {
+      if (this.view === 'result') return this.freezeT <= 0;
+      return !!this.view || (this.running && this.app.ui.settings.classList.contains('open'));
+    }
+
+    // Тяга с учётом установленных деталей активного мотора.
+    refreshTune() {
+      const { cfg, world } = this.app;
+      world.car.pt.tune = DR.buildTune(cfg, this.progress.installed(cfg.engine)).tune;
+    }
+    settingsChanged(key) {
+      if (key && SAFE_KEYS.test(key)) return;
+      this.refreshTune();
+      if (key && this.running) this.abort();
+    }
+
+    // Ввод: на отсчёте можно газовать на нейтрали, после финиша газ закрыт.
+    filter(inp) {
+      const c = this.challenge;
+      if (!c) return inp;
+      if (c.state === 'done') return { throttle: 0, dirX: 0, dirY: 0, hasDir: false, neutral: false };
+      if (c.blocksDrive) return { throttle: inp.throttle, dirX: 0, dirY: 0, hasDir: false, neutral: true };
+      return inp;
+    }
+    step(dt) {
+      const c = this.challenge;
+      if (!c) return;
+      if (c.state === 'done') { this.freezeT -= dt; return; }
+      if (c.step(this.app.world, dt) === 'finish') {
+        this.result = this.progress.finish(c.run);
+        this.freezeT = 0.5;                // машина докатывается за карточкой результата
+        this.app.input.reset();
+        this.open('result');
+      }
+    }
+
+    start(id) {
+      const def = DR.challengeById(id); if (!def) return;
+      const app = this.app;
+      this.lastId = id; this.result = null;
+      DR.saveSettings(app.cfg);            // мотор, выбранный по ссылке, должен пережить перезагрузку
+      this.close();
+      app.ui.toggleSettings(false);
+      app.placeCar({ x: def.x, y: def.spawnY, h: -Math.PI / 2 });
+      this.challenge = new DR.Challenge(def, app.cfg.engine, this.progress.buildLabel(app.cfg.engine));
+      this.refreshTune();
+      app.ui.hideHint();
+    }
+    abort() { if (this.challenge) this.challenge.abort(); this.challenge = null; }
+    leave() { this.abort(); this.close(); this.app.resetCar(); }
+
+    // ---------- экраны ----------
+    open(view) {
+      if (view === 'pause' && !this.running) return;
+      if (view === 'garage' || view === 'list') { if (this.running) this.abort(); this.preview = {}; }
+      this.view = view; this.app.input.reset();
+      this.app.ui.settings.classList.remove('open');
+      this.sheet.hidden = false; this.sheet.dataset.view = view;
+      this.render();
+    }
+    close() {
+      if (this.challenge && this.challenge.state === 'done') this.challenge = null;
+      this.view = null; this.sheet.hidden = true; this.sheet.replaceChildren(); this.app.input.reset();
+    }
+    // Закрыть меню: после остановленного заезда вернуть машину на полигон.
+    exit() { const moved = this.view === 'result'; this.close(); if (moved) this.app.resetCar(); }
+
+    render() {
+      const card = h('div', 'card');
+      const head = h('div', 'chead');
+      const title = { list: 'Испытания', garage: 'Гараж', result: 'Финиш', pause: 'Пауза' }[this.view];
+      head.append(h('b', null, title), h('span', 'bal', money(this.progress.balance)));
+      if (this.view !== 'pause') { const x = btn('btn', '✕', () => this.exit()); x.title = 'Закрыть'; head.append(x); }
+      card.append(head);
+      this['_' + this.view](card);
+      if (!this.progress.persistent) card.append(h('div', 'warn', 'Память браузера недоступна: деньги и детали сохранятся только до закрытия игры.'));
+      this.sheet.replaceChildren(card);
+    }
+
+    _list(card) {
+      const id = this.app.cfg.engine;
+      card.append(h('p', 'sub', DR.motorName(this.app.cfg) + ' · ' + this.progress.buildLabel(id)));
+      for (const d of DR.CHALLENGES) {
+        const row = h('div', 'item'), txt = h('div', 'grow');
+        const first = !this.progress.data.cleared[d.id];
+        txt.append(h('b', null, d.title), h('small', null, d.goal),
+          h('small', null, 'Рекорд: ' + DR.fmtTime(this.progress.record(d.id, id))),
+          h('small', 'gold', 'Награда: ' + money(first ? d.reward.first : d.reward.repeat)));
+        row.append(txt, btn('act', 'Старт', () => this.start(d.id)));
+        card.append(row);
+      }
+    }
+
+    _pause(card) {
+      card.append(btn('act', 'Продолжить', () => this.close()),
+        btn('act alt', 'Заново', () => this.start(this.challenge.def.id)),
+        btn('act alt', 'Выйти на полигон', () => this.leave()));
+    }
+
+    _result(card) {
+      const r = this.result, run = this.challenge.run, def = this.challenge.def;
+      const row = (a, b, cls) => { const e = h('div', 'kv'); e.append(h('span', null, a), h('b', cls, b)); card.append(e); };
+      card.append(h('div', 'big', DR.fmtTime(run.time)));
+      if (r.pb) card.append(h('div', 'badge', r.prevBest === null ? 'Первый результат' : 'Новый рекорд'));
+      row('Скорость на финише', Math.round(run.speed) + ' км/ч');
+      row('Личный рекорд', DR.fmtTime(r.best));
+      row('Заработано', '+' + money(r.reward), 'gold');
+      if (r.prev) {
+        const d = run.time - r.prev.time;
+        const cmp = h('div', 'cmp');
+        const line = (n, b, t) => { const e = h('div', 'kv'); e.append(h('span', null, n + ' · ' + b), h('b', null, DR.fmtTime(t))); return e; };
+        cmp.append(line('Прошлый', String(r.prev.build), r.prev.time), line('Сейчас', run.build, run.time),
+          h('div', d <= 0 ? 'good' : 'bad', (d <= 0 ? '−' : '+') + Math.abs(d).toFixed(3) + ' с'));
+        card.append(cmp);
+      } else row('Сборка', run.build);
+      const f = h('div', 'two');
+      f.append(btn('act alt', 'В гараж', () => { this.close(); this.app.resetCar(); this.open('garage'); }),
+        btn('act', 'Ещё раз', () => this.start(def.id)));
+      card.append(f);
+    }
+
+    _garage(card) {
+      const { cfg } = this.app, id = cfg.engine, P = this.progress;
+      const cur = P.installed(id), next = Object.assign({}, cur, this.preview);
+      const stand = inst => DR.dyno(cfg, DR.buildTune(cfg, inst).tune);
+      const a = stand(cur), b = stand(next), lim = DR.ENGINE_LIMITS[id];
+      card.append(h('p', 'sub', DR.motorName(cfg)));
+      const st = h('div', 'stats');
+      const cell = (n, hp, tq, cls) => { const e = h('div', cls); e.append(h('small', null, n), h('b', null, Math.round(hp) + ' л.с.'), h('small', null, tq ? Math.round(tq) + ' Н·м' : ' ')); st.append(e); };
+      cell('Сейчас', a.peakHp, a.peakTq);
+      cell('После установки', b.peakHp, b.peakTq, b.peakHp > a.peakHp + .05 ? 'up' : b.peakHp < a.peakHp - .05 ? 'down' : '');
+      cell('Предел мотора', lim.maxHp);
+      card.append(st);
+      for (const p of DR.PARTS) {
+        const now = cur[p.id] | 0, sel = next[p.id] | 0;
+        const box = h('div', 'part'), top = h('div', 'ptop');
+        top.append(h('i', null, p.icon), h('b', null, p.title), h('small', null, p.note));
+        const seg = h('div', 'levels');
+        for (let lv = 0; lv <= p.prices.length; lv++) {
+          const cost = P.price(id, p.id, lv);
+          const o = btn('lv' + (lv === sel ? ' on' : ''), null, () => { this.preview[p.id] = lv; this.render(); });
+          o.append(h('b', null, DR.LEVEL_NAMES[lv]), h('small', null, lv === now ? 'на машине' : cost ? money(cost) : lv ? 'куплено' : 'бесплатно'));
+          o.setAttribute('aria-pressed', String(lv === sel));
+          seg.append(o);
+        }
+        const cost = P.price(id, p.id, sel), lack = cost - P.balance;
+        const label = sel === now ? 'Установлено' : lack > 0 ? 'Не хватает ' + money(lack)
+          : cost ? 'Купить и установить · ' + money(cost) : sel ? 'Установить' : 'Вернуть сток';
+        const act = btn('act', label, () => {
+          act.disabled = true;
+          if (P.install(id, p.id, sel).ok) { this.preview = {}; this.refreshTune(); }
+          this.render();
+        });
+        act.disabled = sel === now || lack > 0;
+        box.append(top, seg, act); card.append(box);
+      }
+      card.append(h('p', 'sub', 'Мощность — расчёт игры на стенде: полный газ, установившийся наддув.'));
+      const d = DR.challengeById(this.lastId);
+      const pending = DR.PARTS.some(p => (next[p.id] | 0) !== (cur[p.id] | 0));
+      card.append(btn(pending ? 'act alt' : 'act', 'Повторить ' + d.short, () => this.start(d.id)));
+    }
+
+    // Раз в кадр.
+    update() {
+      const c = this.challenge, on = this.running, set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+      if (this.hud.hidden === on) { this.hud.hidden = !on; this.root.classList.toggle('run', on); }
+      const counting = on && c.state === 'countdown';
+      if (this.count.hidden === counting) this.count.hidden = !counting;
+      if (counting) set(this.count, String(Math.max(1, Math.ceil(c.t))));
+      if (on) {
+        set(this.hTime, c.elapsed.toFixed(2));
+        const left = Math.max(0, Math.round(this.app.world.car.y - c.def.finishY));
+        set(this.hInfo, counting ? c.def.goal : c.state === 'armed' ? 'Вперёд! Время пойдёт с линии' : 'до финиша ' + left + ' м');
+      }
+      const p = this.paused;
+      if (p !== this.wasPaused) { this.wasPaused = p; this.app.audio.setDuck(p ? 0 : 1); }
+    }
+  }
+  DR.Career = Career;
+})(typeof window !== 'undefined' ? window : globalThis);
+
 // ---- main.js ----
 // Главный цикл: физика с фиксированным шагом, отрисовка через requestAnimationFrame.
 (function (G) {
@@ -2770,15 +3228,19 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
         if (app.audio.ready) app.stats.audio=DR.motorAudio(cfg);
       }
       if(key==='boostType' && app.audio.ready) app.stats.audio=DR.motorAudio(cfg);
+      if (app.career) app.career.settingsChanged(key);
       app.audio.applyVolumes();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => DR.saveSettings(cfg), 300);
       if (key === 'boostType' || key === '*' || key === 'bovProfile') app.world.car.boost._cancel();
       if (key === 'handling' || key==='controls' || key==='*') { app.world.car.arcTurn = 0; app.world.car.unstick = 0; }
     };
-    app.resetCar = () => { app.world.resetCar(); app.render.clearSkids(); app.input.reset();
+    app.placeCar = at => { app.world.resetCar(at); app.render.clearSkids(); app.input.reset();
       Object.assign(app.render.cam,{x:app.world.car.x,y:app.world.car.y,init:false,surge:0,lastSpeed:0}); };
+    // ручной сброс позиции прерывает испытание
+    app.resetCar = () => { app.career.abort(); app.placeCar(); };
     app.ui = new DR.UI(document.getElementById('ui'), app);
+    app.career = new DR.Career(document.getElementById('ui'), app);
 
     app.input.onGesture = () => {
       app.audio.unlock();
@@ -2796,6 +3258,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
       // пропущенные за время сна события не воспроизводим
       app.world.events.length = 0;
       if(hidden) {
+        app.career.open('pause'); // срабатывает только во время заезда
         const b=app.world.car.boost;
         b.tail=false; b.surge.active=false; b.hist.length=0;
       }
@@ -2811,8 +3274,13 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
       dt = Math.min(dt, MAX_FRAME);
       acc += dt;
       let steps = 0;
-      const inp = app.input.sample();
-      while (acc >= STEP) { app.world.step(STEP, inp); acc -= STEP; steps++; }
+      const inp = app.career.filter(app.input.sample());
+      if (app.career.paused) acc = 0;
+      while (acc >= STEP) {
+        app.world.step(STEP, inp); acc -= STEP; steps++;
+        app.career.step(STEP);
+        if (app.career.paused) { acc = 0; break; }
+      }
       app.stats.steps = steps;
       fpsT += elapsed; fpsN++;
       if (fpsT >= .5) {
@@ -2831,6 +3299,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"whistle":"lPv2BY0SbxSICb76t
       const joy = I.joyActive ? { cx: I.cx, cy: I.cy, px: I.px, py: I.py, R: cfg.joyRadius, dead: cfg.joyDead, thr: inp.throttle } : null;
       app.render.draw(acc / STEP, { joy });
       app.ui.update(dt, app.world, app.stats);
+      app.career.update();
       app.stats.frames++;
       // время работы кадра в JS (без работы видеочипа) — для отладки
       const ms = performance.now() - tStart;
