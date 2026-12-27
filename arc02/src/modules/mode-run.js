@@ -29,6 +29,7 @@
     get car() { return this.world.car; }
     get cfg() { return this.world.cfg; }
     get elapsed() { return this.n * STEP; }
+    get scoring() { return true; }    // false — новых очков сейчас нет
     get blocksDrive() { return false; }
     get wrecked() { return !!this.over && this.over.reason === 'wreck'; }
 
@@ -64,7 +65,7 @@
         if (this.cfg.handling === 'arcade') { const near = n - this.wall.n < 30; w._unstick(dt, inp, near ? this.wall.nx : 0, near ? this.wall.ny : 0); }
         if (hit) this._consequence(hit);
       }
-      if (!this.over && !hit && n - this.rub > M.series.rubRelease) { // 3. манёвры
+      if (!this.over && !hit && this.scoring && n - this.rub > M.series.rubRelease) { // 3. манёвры
         this.driftStep(n, wrap(Math.atan2(car.vy, car.vx) - car.h), car.speed, this.progress(), car.x, car.y, Math.atan2(car.vy, car.vx));
         this.maneuvers(dt);
       } else this._driftOff();

@@ -212,10 +212,10 @@
       const card = h('div', 'card');
       const head = h('div', 'chead');
       const over = this.view === 'result' && this.challenge.run.reason;
-      const title = over ? ENDING[over] : { list: 'Испытания', result: 'Финиш', pause: 'Пауза', mode: 'ARC 02', nogl: 'Нет 3D' }[this.view];
+      const title = over ? ENDING[over] : { list: 'Испытания', result: 'Финиш', pause: 'Пауза', mode: 'ARC 02', nogl: 'Нет 3D', wave: 'Отрыв!' }[this.view];
       head.append(h('b', null, title));
       if (this.view !== 'mode' && this.mode === 'career') head.append(h('span', 'bal', money(this.progress.balance)));
-      if (this.view !== 'pause' && !(this.view === 'mode' && (!this.prog.career.data.mode || !this.engineId))) { const x = btn('btn', '✕', () => this.exit()); x.title = 'Закрыть'; head.append(x); }
+      if (this.view !== 'pause' && this.view !== 'wave' && !(this.view === 'mode' && (!this.prog.career.data.mode || !this.engineId))) { const x = btn('btn', '✕', () => this.exit()); x.title = 'Закрыть'; head.append(x); }
       card.append(head);
       this['_' + this.view](card);
       if (!this.progress.persistent) card.append(h('div', 'warn', 'Память браузера недоступна: деньги и детали сохранятся только до закрытия игры.'));
@@ -288,10 +288,15 @@
       if (r.sandbox) card.append(h('p', 'sub', 'Свободный заезд: рекорд карьеры не меняется.')); else if (!r.pb) row('Рекорд', r.best === null ? '—' : DR.fmtNum(r.best));
       const f = h('div', 'two'); f.append(btn('act alt', 'В гараж', () => this.open('garage')), btn('act', 'Ещё раз', () => this.start(def.id))); card.append(f);
     }
+    _wave(card) {
+      const c = this.challenge, L = Math.min(5, c.level + 1); card.append(h('div', 'big', '+' + DR.fmtNum(DR.MODES.chase.escape)), h('p', 'sub', 'Полиция потеряла тебя. Очки заезда: ' + DR.fmtNum(c.series.banked) + '. Следующая волна начнётся с розыска ' + '★'.repeat(L) + '.'));
+      const f = h('div', 'two'); f.append(btn('act alt', 'Завершить', () => { this.close(); c.finish(); }), btn('act', 'Следующая волна', () => { this.close(); c.next(); })); card.append(f);
+    }
     _nogl(card) { card.append(h('p', 'sub', 'Браузер не дал включить 3D-графику. Закрой лишние вкладки и попробуй ещё раз. Остальные заезды работают.'), btn('act alt', 'К испытаниям', () => this.open('list'))); }
 
     // Раз в кадр.
     update() {
+      if (this.running && this.challenge.choice && !this.view) this.open('wave');
       const c = this.challenge, on = this.running, set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
       if (this.hud.hidden === on) { this.hud.hidden = !on; this.root.classList.toggle('run', on); }
       const demo = !!this.test && !on; if (this.demo.hidden === demo) { this.demo.hidden = !demo; this.root.classList.toggle('run', on || demo); }

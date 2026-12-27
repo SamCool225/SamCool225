@@ -13,6 +13,7 @@
       reward: { first: 500, repeat: 200 } },
     // kind: 'mode' — счёт серии вместо времени, без кредитов
     { id: 'traffic', kind: 'mode', title: 'Трафик', short: 'Трафик', goal: 'Обгоняй впритирку, держи серию, не разбейся', view: 'road' },
+    { id: 'chase', kind: 'mode', title: 'Погоня', short: 'Погоня', goal: 'Уходи от полиции: дрифт, прорывы, отрыв', view: 'city' },
   ];
   DR.challengeById = id => DR.CHALLENGES.find(c => c.id === id) || null;
 

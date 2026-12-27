@@ -118,6 +118,8 @@ canvas.road { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .stick { position: absolute; left: 0; top: 0; border-radius: 50%; box-sizing: border-box; border: 2px solid rgba(255,255,255,.4); background: rgba(10,14,18,.22); pointer-events: none !important; } .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(255,214,64,.85); }
 .chal.pts b { min-width: 0; } .arena .pad, .arena .btns .btn[title="Гараж"], .arena .btns .btn[title="Испытания"], .arena .btns .btn[title="Сброс позиции"] { display: none !important; }
 @media (max-height: 480px) { .serie { top: calc(8px + env(safe-area-inset-top)); left: 66%; width: 250px; } .sm b { font-size: 36px; } .sm i { font-size: 24px; } .serie p { font-size: 15px; margin-top: 5px; } }
+.wanted { position: absolute; left: 50%; top: calc(132px + env(safe-area-inset-top)); transform: translateX(-50%); font-size: 19px; letter-spacing: 3px; color: #ffd640; text-shadow: 0 1px 6px #000; pointer-events: none !important; white-space: nowrap; text-align: center; } .wanted[hidden] { display: none; } .wanted small { display: block; letter-spacing: 0; font-size: 14px; font-weight: 700; color: #9cc3ff; } .wanted.hot small { color: #ff8a7a; } .wanted s { text-decoration: none; color: rgba(255,255,255,.35); }
+.city .serie { top: calc(180px + env(safe-area-inset-top)); left: 38%; width: 64vw; } @media (max-height: 480px) { .wanted { top: calc(6px + env(safe-area-inset-top)); left: 60%; } .city .serie { top: calc(48px + env(safe-area-inset-top)); left: 60%; width: 250px; } }
 /* гараж */
 .mode { text-align: left; border: 2px solid #2b333d; border-radius: 14px; background: #20272f; color: #fff; padding: 14px; display: grid; gap: 5px; font-family: inherit; touch-action: manipulation; }
 .mode b { font-size: 20px; } .mode span { font-size: 14px; line-height: 1.35; } .mode i { font: 700 15px system-ui,sans-serif; color: #ffd640; margin-top: 4px; } .mode.main { border-color: #ffd640; }
@@ -6066,6 +6068,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       reward: { first: 500, repeat: 200 } },
     // kind: 'mode' — счёт серии вместо времени, без кредитов
     { id: 'traffic', kind: 'mode', title: 'Трафик', short: 'Трафик', goal: 'Обгоняй впритирку, держи серию, не разбейся', view: 'road' },
+    { id: 'chase', kind: 'mode', title: 'Погоня', short: 'Погоня', goal: 'Уходи от полиции: дрифт, прорывы, отрыв', view: 'city' },
   ];
   DR.challengeById = id => DR.CHALLENGES.find(c => c.id === id) || null;
 
@@ -6544,6 +6547,30 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
         truck: { l: 10.6, w: 2.48, h: 3.6, mass: 14000, lanes: [2, 3], share: .14, slow: 2.4 },
       },
     },
+    // --- погоня ---
+    chase: {
+      // время активной погони, наибольшее число экипажей и их роли
+      levels: [
+        { at: 0, max: 2, tail: 2, cut: 0, block: 0, rhino: 0, spikes: 0 },
+        { at: 30, max: 3, tail: 2, cut: 1, block: 0, rhino: 0, spikes: 0 },
+        { at: 75, max: 4, tail: 2, cut: 1, block: 1, rhino: 0, spikes: 0 },
+        { at: 135, max: 5, tail: 2, cut: 1, block: 1, rhino: 1, spikes: 0 },
+        { at: 210, max: 6, tail: 2, cut: 2, block: 1, rhino: 1, spikes: 1, swap: 9 }, // swap: раз в столько секунд роли меняются
+      ],
+      start: { speed: 14, patrols: [25, 44] },                     // м/с; м позади игрока
+      see: { range: 120, rhino: 200, search: 80, close: 16, cone: 80, lost: 2, far: 40, radio: 6 }, // м; в поиске патруль смотрит вперёд, cone — град. в каждую сторону; с; radio — с, пока новая волна знает место
+      search: { time: 8, speed: 17 },
+      escape: 500,
+      spawn: { min: 115, max: 270, every: 6, again: 11, drop: 200 }, // м; с между подкреплениями, с после потери экипажа; дальше drop экипаж отстаёт
+      // машина патруля: слабая … сильная сборка игрока. Разница сборок сжата, но остаётся
+      police: { mass: 1650, hl: 2.35, hw: .95, body: { strength: .95, absorb: 0, front: 1.2 }, top: [35, 46], accel: [10, 12.5], side: [14, 15], brake: 12, radius: 6.5, corner: 18, watts: [110, 620] },
+      ram: { every: [[11, 16], [5, 9]], time: 1.5, push: [4, 7], keep: 7 }, // с между таранами на 1 и 5 уровне, с, м/с сверх игрока, м дистанция между таранами
+      out: { loss: 10, total: 24, bonus: 5 },                       // м/с удара, после которых экипаж выбывает; с к розыску
+      arrest: { speed: 5 * KMH, near: 4, time: 3, grace: .15 },
+      block: { points: 300, gap: 8, far: [115, 250], barrier: { mass: 220, hl: 1.25, hw: .3 }, speed: 30 * KMH, wait: 26 }, // м проезда; м до игрока; кг
+      rhino: { mass: 3900, hl: 2.65, hw: 1.12, body: { strength: 2.2, absorb: 0, front: 1.6 }, speed: 25, accel: 10, warn: 2.6, go: 2.3, lock: .8, turn: .9, near: 14, points: 200, cool: 8, roam: 15 }, // с до встречи: предупреждение, рывок, закрепление курса; рад/с; м
+      spikes: { gap: 7.5, time: 5, grip: .62, drive: .5, far: [100, 230], lead: 2.4, every: [16, 24], wait: 22 },
+    },
   };
 
   // Генератор случайных чисел с зерном: одинаковое зерно даёт одинаковый заезд.
@@ -6736,6 +6763,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     get car() { return this.world.car; }
     get cfg() { return this.world.cfg; }
     get elapsed() { return this.n * STEP; }
+    get scoring() { return true; }    // false — новых очков сейчас нет
     get blocksDrive() { return false; }
     get wrecked() { return !!this.over && this.over.reason === 'wreck'; }
 
@@ -6771,7 +6799,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
         if (this.cfg.handling === 'arcade') { const near = n - this.wall.n < 30; w._unstick(dt, inp, near ? this.wall.nx : 0, near ? this.wall.ny : 0); }
         if (hit) this._consequence(hit);
       }
-      if (!this.over && !hit && n - this.rub > M.series.rubRelease) { // 3. манёвры
+      if (!this.over && !hit && this.scoring && n - this.rub > M.series.rubRelease) { // 3. манёвры
         this.driftStep(n, wrap(Math.atan2(car.vy, car.vx) - car.h), car.speed, this.progress(), car.x, car.y, Math.atan2(car.vy, car.vx));
         this.maneuvers(dt);
       } else this._driftOff();
@@ -7066,6 +7094,351 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 
+// ---- city.js ----
+// Карта «Погони»: улицы, дома, дворы, сквозные проезды и граф дорог. Одна и та же для всех заездов.
+// Без отрисовки. Дома — прямоугольники вдоль осей, поэтому обзор и удары считаются просто.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {}), { clamp } = DR.util;
+  const XS = [[-250, 20], [-150, 18], [-40, 26, 1], [70, 18], [170, 18], [260, 20]], YS = [[-260, 20], [-160, 18], [-60, 18], [50, 24, 1], [150, 18], [250, 20]];
+  // S — сплошной квартал, A и H — проезд вдоль и поперёк, Y — двор, X — перекрёстные проезды, P — площадь, D — срез по диагонали
+  const PLAN = ['SAYHS', 'YXDSA', 'HPSYD', 'SYAXS', 'DSHYA'], WALK = 3, CELL = 40;
+  let made = null;
+
+  function build() {
+    const R = DR.rng(20260), blocks = [], yards = [], streets = [], nodes = [], edges = [], on = new Map(), HALL = 12;
+    const lim = { x0: XS[0][0] - XS[0][1] / 2 - WALK, x1: XS[5][0] + XS[5][1] / 2 + WALK, y0: YS[0][0] - YS[0][1] / 2 - WALK, y1: YS[5][0] + YS[5][1] / 2 + WALK };
+    XS.forEach(([c, w, m], i) => streets.push({ id: 'v' + i, v: true, c, w, main: !!m, a: YS[0][0], b: YS[5][0] })); YS.forEach(([c, w, m], i) => streets.push({ id: 'h' + i, v: false, c, w, main: !!m, a: XS[0][0], b: XS[5][0] }));
+    const house = (x0, y0, x1, y1, h) => { if (x1 - x0 > 3 && y1 - y0 > 3) blocks.push({ x0, y0, x1, y1, h: h || 9 + R() * R() * 26, tone: R(), id: 'b' + blocks.length }); };
+    const node = (x, y) => { const k = Math.round(x * 2) + ':' + Math.round(y * 2); if (on.has(k)) return on.get(k); nodes.push({ x, y, e: [] }); on.set(k, nodes.length - 1); return nodes.length - 1; };
+    const edge = (a, b, w, street) => { const A = nodes[a], B = nodes[b], e = edges.length; edges.push({ a, b, w, street, len: Math.hypot(B.x - A.x, B.y - A.y) }); A.e.push(e); B.e.push(e); };
+    const mouths = new Map(streets.map(s => [s.id, []]));      // точки улиц, где начинаются проезды
+    for (const [i, x] of XS.entries()) for (const [j, y] of YS.entries()) { node(x[0], y[0]); mouths.get('v' + i).push([x[0], y[0]]); mouths.get('h' + j).push([x[0], y[0]]); }
+    const links = [];
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
+      const x0 = XS[i][0] + XS[i][1] / 2 + WALK, x1 = XS[i + 1][0] - XS[i + 1][1] / 2 - WALK, y0 = YS[j][0] + YS[j][1] / 2 + WALK, y1 = YS[j + 1][0] - YS[j + 1][1] / 2 - WALK, w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, id = 'b' + j + i, q = HALL / 2;
+      const T = x => { mouths.get('h' + j).push([x, YS[j][0]]); return [x, YS[j][0]]; }, B = x => { mouths.get('h' + (j + 1)).push([x, YS[j + 1][0]]); return [x, YS[j + 1][0]]; }, L = y => { mouths.get('v' + i).push([XS[i][0], y]); return [XS[i][0], y]; }, Q = y => { mouths.get('v' + (i + 1)).push([XS[i + 1][0], y]); return [XS[i + 1][0], y]; };
+      const link = (...p) => links.push([p, HALL, id]), split = (a, b, c, d) => { const m = a + (b - a) * R.range(.38, .62); if (b - a > 34) { house(a, c, m, d); house(m, c, b, d); } else house(a, c, b, d); };
+      switch (PLAN[j][i]) {
+        case 'S': { const m = y0 + h * R.range(.4, .6); split(x0, x1, y0, m); split(x0, x1, m, y1); break; }
+        case 'A': { const a = x0 + w * (R() < .5 ? .4 : .6); split(x0, a - q, y0, cy); house(x0, cy, a - q, y1); house(a + q, y0, x1, cy); split(a + q, x1, cy, y1); link(T(a), B(a)); break; }
+        case 'H': { const a = y0 + h * (R() < .5 ? .4 : .6); split(x0, x1, y0, a - q); split(x0, x1, a + q, y1); link(L(a), Q(a)); break; }
+        case 'X': house(x0, y0, cx - q, cy - q); house(cx + q, y0, x1, cy - q); house(x0, cy + q, cx - q, y1); house(cx + q, cy + q, x1, y1); link(T(cx), [cx, cy], B(cx)); link(L(cy), [cx, cy], Q(cy)); break;
+        case 'Y': { const t = 17, a = x0 + t + q + 2, b = y1 - t - q - 2; house(x0, y0, a - q, y0 + t); house(a + q, y0, x1, y0 + t); house(x0, y0 + t, x0 + t, y1); house(x0 + t, y1 - t, x1, y1); house(x1 - t, y0 + t, x1, b - q); yards.push({ x0: x0 + t, y0: y0 + t, x1: x1 - t, y1: y1 - t, kind: 'yard' }); link(T(a), [a, b], Q(b)); break; }
+        case 'P': { const k = 10, d = 16, a = x0 + d, b = x1 - d, c = y0 + d, e = y1 - d; house(cx - k, cy - k, cx + k, cy + k, 7); yards.push({ x0, y0, x1, y1, kind: 'plaza' }); link(T(cx), [cx, c]); link(B(cx), [cx, e]); link(L(cy), [a, cy]); link(Q(cy), [b, cy]); link([cx, c], [b, c], [b, cy], [b, e], [cx, e], [a, e], [a, cy], [a, c], [cx, c]); break; }
+        case 'D': { const s = .4, X = x0 + w * .72, x = x0 + w * .28, Y = y0 + h * .28, y = y0 + h * .72; split(x0, x0 + w * s, y0, y0 + h * s); split(x1 - w * s, x1, y1 - h * s, y1); yards.push({ x0, y0, x1, y1, kind: 'lot' }); link(T(X), [cx, cy], B(x)); link(L(y), [cx, cy], Q(Y)); break; }
+      }
+    }
+    for (const s of streets) { const p = mouths.get(s.id).map(p => node(p[0], p[1])).filter((k, i, a) => a.indexOf(k) === i).sort((a, b) => s.v ? nodes[a].y - nodes[b].y : nodes[a].x - nodes[b].x); for (let i = 1; i < p.length; i++) edge(p[i - 1], p[i], s.w, s.id); }
+    for (const [p, w, id] of links) for (let i = 1; i < p.length; i++) edge(node(...p[i - 1]), node(...p[i]), w, id);
+    // край карты — сплошной ряд домов
+    const D = 26; for (let x = lim.x0 - D; x < lim.x1 + D;) { const e = Math.min(lim.x1 + D, x + R.range(34, 62)); house(x, lim.y0 - D, e, lim.y0); house(x, lim.y1, e, lim.y1 + D); x = e; } for (let y = lim.y0; y < lim.y1;) { const e = Math.min(lim.y1, y + R.range(34, 62)); house(lim.x0 - D, y, lim.x0, e); house(lim.x1, y, lim.x1 + D, e); y = e; }
+    for (const b of blocks) b.body = { id: b.id, kind: 'wall', x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, h: 0, hl: (b.x1 - b.x0) / 2, hw: (b.y1 - b.y0) / 2, vx: 0, vy: 0, r: 0, mass: Infinity };
+    return { blocks, yards, streets, nodes, edges, lim, walk: WALK };
+  }
+
+  class City {
+    constructor() {
+      Object.assign(this, build()); const g = this.grid = new Map();
+      for (const b of this.blocks) for (let i = Math.floor(b.x0 / CELL); i <= Math.floor(b.x1 / CELL); i++) for (let j = Math.floor(b.y0 / CELL); j <= Math.floor(b.y1 / CELL); j++) { const k = i * 4096 + j; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
+      this.tick = 0;
+    }
+    near(x0, y0, x1, y1) { const out = [], t = ++this.tick; for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++) for (const b of this.grid.get(i * 4096 + j) || []) if (b.tick !== t && b.x0 < x1 && b.x1 > x0 && b.y0 < y1 && b.y1 > y0) { b.tick = t; out.push(b); } return out; }
+    // Доля отрезка до первого дома, 1 — путь свободен.
+    hit(x0, y0, x1, y1) {
+      const dx = x1 - x0, dy = y1 - y0; let best = 1;
+      for (const b of this.near(Math.min(x0, x1) - .01, Math.min(y0, y1) - .01, Math.max(x0, x1) + .01, Math.max(y0, y1) + .01)) {
+        let a = 0, e = best; if (Math.abs(dx) < 1e-9) { if (x0 <= b.x0 || x0 >= b.x1) continue; } else { const p = (b.x0 - x0) / dx, q = (b.x1 - x0) / dx; a = Math.max(a, Math.min(p, q)); e = Math.min(e, Math.max(p, q)); }
+        if (Math.abs(dy) < 1e-9) { if (y0 <= b.y0 || y0 >= b.y1) continue; } else { const p = (b.y0 - y0) / dy, q = (b.y1 - y0) / dy; a = Math.max(a, Math.min(p, q)); e = Math.min(e, Math.max(p, q)); }
+        if (a < e) best = a;
+      }
+      return best;
+    }
+    sees(x0, y0, x1, y1) { return this.hit(x0, y0, x1, y1) >= 1; }
+    ray(x, y, a, len) { return this.hit(x, y, x + Math.cos(a) * len, y + Math.sin(a) * len) * len; }
+    // Путь свободен для кузова шириной 2w.
+    clear(x0, y0, x1, y1, w) { const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / l * w, ny = (x1 - x0) / l * w; return this.sees(x0 + nx, y0 + ny, x1 + nx, y1 + ny) && this.sees(x0 - nx, y0 - ny, x1 - nx, y1 - ny); }
+    // Ближайший участок дороги.
+    locate(x, y) { let best = null; for (let i = 0; i < this.edges.length; i++) { const e = this.edges[i], a = this.nodes[e.a], b = this.nodes[e.b], ux = b.x - a.x, uy = b.y - a.y, t = clamp(((x - a.x) * ux + (y - a.y) * uy) / (e.len * e.len), 0, 1), px = a.x + ux * t, py = a.y + uy * t, d = Math.hypot(x - px, y - py) - (e.street[0] === 'b' ? 0 : 2); if (!best || d < best.d) best = { e, i, t, x: px, y: py, d }; } return best; }
+    // Кратчайший путь по дорогам: точки поворота и сама цель. avoid — штраф за узел.
+    route(from, to, avoid) {
+      const A = this.locate(from.x, from.y), B = this.locate(to.x, to.y), N = this.nodes, end = { x: to.x, y: to.y }; if (A.i === B.i) return [end];
+      const cost = new Float64Array(N.length).fill(Infinity), prev = new Int16Array(N.length).fill(-1), done = new Uint8Array(N.length); cost[A.e.a] = A.t * A.e.len; cost[A.e.b] = (1 - A.t) * A.e.len;
+      const tail = { [B.e.a]: B.t * B.e.len, [B.e.b]: (1 - B.t) * B.e.len }; let best = Infinity, last = -1;
+      for (;;) { let u = -1, m = best; for (let i = 0; i < N.length; i++) if (!done[i] && cost[i] < m) { m = cost[i]; u = i; } if (u < 0) break; done[u] = 1; if (tail[u] !== undefined && cost[u] + tail[u] < best) { best = cost[u] + tail[u]; last = u; } for (const k of N[u].e) { const e = this.edges[k], v = e.a === u ? e.b : e.a, c = cost[u] + e.len + (avoid ? avoid(v) : 0); if (c < cost[v]) { cost[v] = c; prev[v] = u; } } }
+      const out = [end]; for (let u = last; u >= 0; u = prev[u]) out.unshift({ x: N[u].x, y: N[u].y, k: u }); out.cost = best; return out;
+    }
+  }
+  DR.city = () => made || (made = new City());
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- pursuit.js ----
+// «Погоня»: полиция в городе. Экипажи ездят по дорогам, видят игрока только без домов на пути,
+// сталкиваются между собой и ничего не знают сверх последней видимой точки. Без отрисовки и звука.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {}), C = DR.MODES.chase, { clamp, wrap, lerp, deg } = DR.util, UP = -Math.PI / 2;
+  const hyp = Math.hypot, B = C.block, R0 = C.rhino, S0 = C.spikes, TURNS = 120;
+
+  DR.ChaseRun = class extends DR.ModeRun {
+    constructor(world, def, opts = {}) {
+      super(world, def, opts); this.empty = !!opts.empty; this.city = DR.city();
+      this.crews = []; this.blocks = []; this.strips = []; this.nextId = 10; this.state2 = 'chase'; this.wave = 1; this.escapes = 0; this.choice = false;
+      this.active = 0; this.survival = 0; this.sawN = 0; this.radioN = 0; this.searchT = 0; this.arrestT = 0; this.outT = 0; this.spiked = 0; this.lastLoss = 0; this.spawnT = C.spawn.every; this.spikeT = 8; this.swapT = 0; this.swapped = 0;
+      this.last = { x: 0, y: 0, vx: 0, vy: 0 };
+    }
+    attach() {
+      const av = this.city.streets.find(s => s.v && s.main), y = 200, c = this.car; super.attach({ x: av.c, y, h: UP });
+      const v = C.start.speed; c.vy = -v; c.u = c.speed = v; c.pt._pickGear(v, this.cfg); c.pt.rpm = clamp(v / this.cfg.wheelRadius * c.pt.ratio(this.cfg) * 30 / Math.PI, this.cfg.idleRpm, this.cfg.redlineRpm);
+      // разница сборок сжата: сильную машину догоняют лучше, но она всё равно быстрее
+      const w = DR.dyno(this.cfg, c.pt.tune).peakHp * 735.5 / this.cfg.mass, P = C.police, k = this.pace = clamp((w - P.watts[0]) / (P.watts[1] - P.watts[0]), 0, 1); this.top = lerp(...P.top, k); this.accel = lerp(...P.accel, k); this.side = lerp(...P.side, k);
+      this._remember(); if (!this.empty) C.start.patrols.forEach((d, i) => this.crew({ x: av.c + (i ? 3 : -1.5), y: Math.min(y + d, this.city.lim.y1 - 5), h: UP, v }));
+    }
+    get level() { let n = 0; while (n < 5 && this.active >= C.levels[n].at) n++; return Math.max(1, n); }
+    get levelInfo() { return C.levels[this.level - 1]; }
+    get seen() { return this.n - this.sawN < 14; }
+    get arrest() { return clamp(this.arrestT / C.arrest.time, 0, 1); }
+    get scoring() { return this.state2 !== 'calm'; }
+    crew({ x, y, h, v = 0, heavy = false, job = 'tail' }) {
+      const P = heavy ? R0 : C.police, q = { id: this.nextId++, kind: 'crew', heavy, job, mode: heavy ? 'roam' : 'drive', x, y, px: x, py: y, h, ph: h, vx: Math.cos(h) * v, vy: Math.sin(h) * v, r: 0, hl: P.hl, hw: P.hw, mass: P.mass, body: Object.assign({}, P.body), slot: this.crews.length % 2 ? 1 : -1, path: [], pathN: -1e9, sees: false, front: 60, free: 0, stuck: 0, back: 0, ram: 0, ramT: this.rng.range(...C.ram.every[0]), dmg: 0, hurt: 0, out: 0, far: 0, hold: false, t: 0, locked: false, course: h, street: '', paid: 0, brake: false };
+      this.crews.push(q); return q;
+    }
+    rhino(o) { return this.crew(Object.assign({ heavy: true, job: 'rhino' }, o)); }
+    _street(x, y) { return this.city.locate(x, y).e.street; }
+    _remember() { const c = this.car; Object.assign(this.last, { x: c.x, y: c.y, vx: c.vx, vy: c.vy }); }
+
+    // ---------- блокпост и шипы ----------
+    // Раскладка поперёк улицы: ряд от одной стены, у другой остаётся объезд шириной не меньше gap.
+    _across(e, gap) {
+      const a = this.city.nodes[e.a], b = this.city.nodes[e.b], v = Math.abs(a.x - b.x) < .1, full = e.w + this.city.walk * 2, side = this.rng() < .5 ? -1 : 1, c = v ? a.x : a.y, s = v ? (a.y + b.y) / 2 : (a.x + b.x) / 2;
+      return { v, full, side, c, s, wall: c - side * full / 2, at: (l, d = 0) => v ? { x: l, y: s + d } : { x: s + d, y: l } };
+    }
+    block(e) {
+      const o = this._across(e, B.gap), L = C.police.hl * 2, w = B.barrier.hl * 2 + .2, n = Math.max(1, Math.floor((o.full - B.gap - L - .3) / w)), h = o.v ? 0 : Math.PI / 2, parts = []; let l = o.wall + o.side * (.2 + L / 2);
+      const p = o.at(l), q = this.crew({ x: p.x, y: p.y, h: this.rng() < .5 ? h : wrap(h + Math.PI), job: 'block' }); q.mode = 'parked'; parts.push(q); l += o.side * (L / 2 + .1);
+      for (let i = 0; i < n; i++) { const z = o.at(l + o.side * w / 2, (i % 2 ? .35 : -.35)); parts.push(Object.assign({ id: this.nextId++, kind: 'barrier', x: z.x, y: z.y, h, vx: 0, vy: 0, r: 0, ph: h, px: z.x, py: z.y }, B.barrier)); l += o.side * w; }
+      const end = o.wall + o.side * o.full, m = o.at((l + end) / 2), k = { id: this.nextId++, e, street: e.street, v: o.v, x: m.x, y: m.y, free: (l + end) / 2, gap: Math.abs(end - l), lo: o.c - o.full / 2, hi: o.c + o.full / 2, s: o.s, parts, crew: q, side: 0, dirty: false, passN: 0, done: false, t: 0 };
+      q.post = k; this.blocks.push(k); return k;
+    }
+    spike(e) {
+      if (this.crews.some(q => q.heavy && !q.out && (q.mode === 'aim' || q.mode === 'charge') && q.street === e.street)) return null;
+      const o = this._across(e, S0.gap), len = o.full - S0.gap, m = o.at(o.wall + o.side * len / 2), f = o.wall + o.side * (len + S0.gap / 2), k = { id: this.nextId++, e, street: e.street, v: o.v, x: m.x, y: m.y, h: o.v ? 0 : Math.PI / 2, hl: len / 2, hw: .35, free: f, gap: S0.gap, s: o.s, t: 0, used: false, side: 0 };
+      this.strips.push(k); return k;
+    }
+    // Свободный участок впереди игрока: достаточно далеко и не на глазах.
+    _ahead([near, far], lead, ok) {
+      const c = this.car, v = c.speed, h = v > 3 ? Math.atan2(c.vy, c.vx) : c.h, min = Math.max(near, v * lead), out = [];
+      for (const e of this.city.edges) { if (e.street[0] === 'b' || e.len < 34) continue; const a = this.city.nodes[e.a], b = this.city.nodes[e.b], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, d = hyp(x - c.x, y - c.y); if (d < min || d > far || !ok(e, x, y)) continue; const t = Math.abs(wrap(Math.atan2(y - c.y, x - c.x) - h)); if (t < 1.25) out.push({ e, s: t * 60 + Math.abs(d - min) * .3 + this.rng() * 30 }); }
+      return out.length ? out.sort((a, b) => a.s - b.s)[0].e : null;
+    }
+    _busy(street) { return this.blocks.some(b => b.street === street && !b.done) || this.strips.some(s => s.street === street) || this.crews.some(q => q.heavy && !q.out && (q.mode === 'aim' || q.mode === 'charge') && q.street === street); }
+
+    // ---------- подкрепление ----------
+    _spawn(dt) {
+      if (this.empty || this.state2 !== 'chase' || this.over) return; const L = this.levelInfo, live = this.crews.filter(q => !q.out), c = this.car; this.spawnT -= dt; this.spikeT -= dt; if (this.spawnT > 0 && this.spikeT > 0) return;
+      const count = j => live.filter(q => q.job === j).length;
+      if (this.spawnT <= 0) {
+        this.spawnT = 1; if (live.length < L.max) {
+          if (L.block > count('block') && live.length - count('block') >= Math.min(2, L.max - 1)) { const e = this._ahead(B.far, S0.lead, (e, x, y) => !this._busy(e.street) && !this.city.sees(x, y, c.x, c.y) && !this.city.sees(this.city.nodes[e.a].x, this.city.nodes[e.a].y, c.x, c.y)); if (e) { this.block(e); this.spawnT = C.spawn.every; } }
+          else { const heavy = L.rhino > count('rhino'), p = this._place(heavy); if (p) { const q = this.crew({ x: p.x, y: p.y, h: p.h, v: 12, heavy, job: heavy ? 'rhino' : 'tail' }); q.path = []; this.spawnT = C.spawn.every; } }
+        }
+      }
+      if (this.spikeT <= 0) { this.spikeT = 2; if (L.spikes && !this.strips.length && this.spiked <= 0) { const e = this._ahead(S0.far, S0.lead, (e, x, y) => !this._busy(e.street)); if (e && this.spike(e)) this.spikeT = this.rng.range(...S0.every); } }
+    }
+    // Узел дороги вне кадра и вне прямой видимости, носом к игроку. Тяжёлая машина заходит спереди.
+    _place(front) {
+      const c = this.car, h = c.speed > 3 ? Math.atan2(c.vy, c.vx) : c.h, S = C.spawn, out = [];
+      for (const p of this.city.nodes) { const d = hyp(p.x - c.x, p.y - c.y); if (d < S.min || d > S.max || this.crews.some(q => hyp(q.x - p.x, q.y - p.y) < 12) || this.city.sees(p.x, p.y, c.x, c.y)) continue; const t = Math.abs(wrap(Math.atan2(p.y - c.y, p.x - c.x) - h)); out.push({ p, s: d * .4 + (front ? t * 50 : 0) + this.rng() * 60 }); }
+      if (!out.length) return null; const p = out.sort((a, b) => a.s - b.s)[0].p, r = this.city.route(p, c), to = r[0].k !== undefined && hyp(r[0].x - p.x, r[0].y - p.y) < 1 && r[1] ? r[1] : r[0]; return { x: p.x, y: p.y, h: Math.atan2(to.y - p.y, to.x - p.x) };
+    }
+
+    // ---------- шаг ----------
+    move(dt) {
+      this._spawn(dt); this._watch(); this._jobs(dt);
+      for (const q of this.crews) { q.px = q.x; q.py = q.y; q.ph = q.h; if (q.hold) { q.x += q.vx * dt; q.y += q.vy * dt; continue; } this._crew(q, dt); this._integrate(q, dt); this._walls(q); }
+      this._pairs(); this._loose(dt);
+      this.crews = this.crews.filter(q => !q.gone);
+      if (this.spiked > 0) { this.spiked -= dt; const on = this.spiked > 0; this.car.gripK = on ? S0.grip : 1; this.car.driveK = on ? S0.drive : 1; }
+    }
+    _watch() {
+      const c = this.car; if (this.state2 === 'calm') return; let saw = this.n < this.radioN; if (saw) this._remember();
+      for (const q of this.crews) {
+        if (q.out) { q.sees = false; continue; }
+        if ((this.n + q.id * 3) % 10 === 0) { const d = hyp(c.x - q.x, c.y - q.y), search = this.state2 === 'search', V = C.see; q.sees = d < (search ? V.search : q.heavy ? V.rhino : V.range) && (!search || d < V.close || Math.abs(wrap(Math.atan2(c.y - q.y, c.x - q.x) - q.h)) < deg(V.cone)) && this.city.sees(q.x, q.y, c.x, c.y); if (q.sees) this.seenBy = q.id; }
+        if (q.sees) saw = true;
+      }
+      if (saw) { this.sawN = this.n; this._remember(); }
+    }
+    // Роли: ближние ведут по следу, остальные срезают. На пятом уровне перехватчики меняются.
+    _jobs(dt) {
+      if (this.n % 60 || this.state2 !== 'chase') return; const L = this.levelInfo, c = this.car, free = this.crews.filter(q => !q.out && !q.heavy && q.job !== 'block'); if (L.swap && (this.swapT += .5) >= L.swap) { this.swapT = 0; this.swapped++; }
+      free.sort((a, b) => hyp(a.x - c.x, a.y - c.y) - (a.job === 'tail' ? 10 : 0) - hyp(b.x - c.x, b.y - c.y) + (b.job === 'tail' ? 10 : 0) || a.id - b.id); const n = Math.max(1, free.length - L.cut), turn = L.swap && free.length > n ? this.swapped % free.length : 0;
+      free.forEach((q, i) => { const job = (i + turn) % free.length < n ? 'tail' : 'cut'; if (q.job !== job) { q.job = job; q.pathN = -1e9; q.goal = null; } });
+    }
+
+    // ---------- водитель ----------
+    _crew(q, dt) {
+      const c = this.car, d = hyp(c.x - q.x, c.y - q.y); q.t += dt; q.want = 0; q.tx = q.x + Math.cos(q.h) * 10; q.ty = q.y + Math.sin(q.h) * 10; q.turnK = 1;
+      if (q.out) { if (d > 95 && !q.sees && (this.n - q.out) > 600 && !this.city.sees(q.x, q.y, c.x, c.y)) q.gone = true; q.want = null; return; }
+      if (q.free > 0) q.free -= dt;
+      if (q.mode === 'parked') { q.want = null; const b = q.post; if (b && (b.done || b.dirty || b.t > B.wait) && this.n - Math.max(b.passN, 0) > 60) { q.mode = 'drive'; q.job = 'tail'; q.post = null; } return; }
+      // далеко отставший экипаж выходит из погони, замена приедет другой улицей
+      q.far = !this.empty && d > C.spawn.drop && !q.sees && this.state2 === 'chase' ? q.far + dt : 0; if (q.far > 5 || this.state2 === 'calm' && d > 100 && !this.city.sees(q.x, q.y, c.x, c.y)) { q.gone = true; return; }
+      if (this.over) return this._over(q, d);
+      if (this.state2 === 'calm') return this._leave(q);
+      if (q.heavy) return this._heavy(q, d, dt);
+      if (this.state2 === 'search') return this._seek(q);
+      if (q.sees || d < 14) return this._hunt(q, d, dt);
+      const L = this.last, age = Math.min(1.2, (this.n - this.sawN) / 120), to = { x: L.x + L.vx * age, y: L.y + L.vy * age };
+      if (q.job === 'cut') { const g = this._cutPoint(q); if (g) return this._follow(q, g, this.top); }
+      if (hyp(L.x - q.x, L.y - q.y) < 10 && !this.seen) return this._seek(q);
+      this._follow(q, to, this.top * (d > 60 ? 1.12 : 1));
+    }
+    _over(q, d) { const c = this.car; q.tx = c.x; q.ty = c.y; q.want = clamp((d - 9) * 1.2, 0, 14); if (!q.sees) this._follow(q, c, 14); }
+    // Перекрёсток впереди, до которого экипаж успевает раньше игрока.
+    _cutPoint(q) {
+      if (q.goal && this.n - q.goalN < 110 && hyp(q.goal.x - q.x, q.goal.y - q.y) > 9) return q.goal; const L = this.last, v = Math.max(8, hyp(L.vx, L.vy)), h = hyp(L.vx, L.vy) > 2 ? Math.atan2(L.vy, L.vx) : this.car.h; let best = null;
+      for (const p of this.city.nodes) { const dx = p.x - L.x, dy = p.y - L.y, d = hyp(dx, dy); if (d < 35 || d > 190) continue; const t = Math.abs(wrap(Math.atan2(dy, dx) - h)); if (t > .9) continue; const eta = (Math.abs(p.x - q.x) + Math.abs(p.y - q.y)) / (this.top * .62), own = d / v, s = Math.abs(eta - own + .6) * 14 + t * 55 + (eta > own + 1 ? 40 : 0) + d * .08; if (!best || s < best.s) best = { s, p }; }
+      q.goalN = this.n; return q.goal = best ? { x: best.p.x, y: best.p.y } : null;
+    }
+    // Игрок виден: держать дистанцию, иногда таранить, у стоящего — запирать.
+    _hunt(q, d, dt) {
+      const c = this.car, v = c.speed, F = C.ram, lv = (this.level - 1) / 4, ux = v > 2 ? c.vx / v : Math.cos(c.h), uy = v > 2 ? c.vy / v : Math.sin(c.h), rx = c.x - q.x, ry = c.y - q.y, along = rx * ux + ry * uy;
+      const qv = q.vx * ux + q.vy * uy;
+      if (v < 4) { const g = DR.contact.gap(c, q); q.tx = c.x - ry / (d || 1) * q.slot * 1.4; q.ty = c.y + rx / (d || 1) * q.slot * 1.4; q.want = clamp((g - 1.7) * 1.5, 0, 16); if (!this.city.clear(q.x, q.y, c.x, c.y, 1.1)) this._follow(q, c, 14); return; }
+      q.ramT -= dt; if (q.ram > 0) q.ram -= dt; else if (q.ramT <= 0 && d < 26 && along > -2) { q.ram = F.time; q.ramT = lerp(this.rng.range(...F.every[0]), this.rng.range(...F.every[1]), lv); }
+      const ram = q.ram > 0, back = ram ? 1.2 : F.keep, side = ram ? q.slot * .7 : q.slot * 1.9, lead = clamp(d / Math.max(12, Math.abs(qv) + 6), 0, 1.1);
+      let tx = c.x + c.vx * lead - ux * back - uy * side, ty = c.y + c.vy * lead - uy * back + ux * side;
+      const slow = along > 0 ? v + (along - back) * (ram ? 1.4 : .95) + (ram ? lerp(...F.push, lv) : 0) : this.top * .6; q.want = clamp(slow, ram ? v : Math.min(5, v), this.top * (d > 45 ? 1.12 : 1));
+      if (along < -3) { // игрок едет навстречу: патруль не таранит в лоб, а сбрасывает ход и прижимается к своей стороне
+        const l = -rx * -uy + -ry * ux, k = Math.sign(l) || q.slot, w = Math.max(3.4, Math.min(6, Math.abs(l))) * k, t = Math.min(1, d / 30); tx = c.x + c.vx * t - uy * w; ty = c.y + c.vy * t + ux * w; q.want = d < 50 ? clamp(d * .22, 4, 11) : this.top * .6;
+      }
+      if (this.city.clear(q.x, q.y, tx, ty, 1.25)) { q.tx = tx; q.ty = ty; q.direct = true; } else this._follow(q, { x: c.x, y: c.y }, q.want);
+    }
+    // Искать: сперва к последней точке, затем по дорогам в сторону, куда уходил игрок.
+    _seek(q) {
+      const L = this.last, v = C.search.speed; if (!q.look || q.lookN !== this.searchN) { q.lookN = this.searchN; q.look = q.id % 3 === 0 && this.state2 === 'search' ? this._node(q, L) : { x: L.x, y: L.y }; q.pathN = -1e9; }
+      if (hyp(q.look.x - q.x, q.look.y - q.y) < 9) { q.look = this._node(q, L); q.pathN = -1e9; } this._follow(q, q.look, v);
+    }
+    _node(q, L) { const h = Math.atan2(L.vy, L.vx); let best = null; for (const p of this.city.nodes) { const d = hyp(p.x - L.x, p.y - L.y), own = hyp(p.x - q.x, p.y - q.y); if (d < 25 || d > 130 || own < 20) continue; const s = Math.abs(wrap(Math.atan2(p.y - L.y, p.x - L.x) - h)) * 30 + own * .25 + this.rng() * 60 + this.crews.reduce((a, o) => a + (o !== q && o.look && hyp(o.look.x - p.x, o.look.y - p.y) < 30 ? 60 : 0), 0); if (!best || s < best.s) best = { s, p }; } return best ? { x: best.p.x, y: best.p.y } : { x: L.x, y: L.y }; }
+    _leave(q) { const c = this.car; if (!q.look || q.lookN !== 'calm') { q.lookN = 'calm'; let b = null; for (const p of this.city.nodes) { const s = hyp(p.x - c.x, p.y - c.y) - hyp(p.x - q.x, p.y - q.y) * .7 + this.rng() * 40; if (!b || s > b.s) b = { s, p }; } q.look = b.p; q.pathN = -1e9; } this._follow(q, q.look, 15); }
+
+    _follow(q, to, top) {
+      const T = this.city; if (q.direct) { q.direct = false; q.pathN = -1e9; } if (this.n - q.pathN > 70 || !q.path.length) { q.path = T.route(q, to); q.pathN = this.n + q.id % 7; } else if (q.path.length === 1) { q.path[0].x = to.x; q.path[0].y = to.y; }
+      const p = q.path; const past = () => { const a = p[0].x - q.x, b = p[0].y - q.y, d = hyp(a, b); return d < 5 || d < 16 && a * (p[1].x - p[0].x) + b * (p[1].y - p[0].y) < 0 && T.clear(q.x, q.y, p[1].x, p[1].y, 1.1); }; while (p.length > 1 && (past() || (this.n + q.id) % 5 === 0 && hyp(p[1].x - q.x, p[1].y - q.y) < 75 && T.clear(q.x, q.y, p[1].x, p[1].y, 1.9))) p.shift();
+      q.tx = p[0].x; q.ty = p[0].y; q.want = top; const d = hyp(q.tx - q.x, q.ty - q.y);
+      if (p.length > 1) { const a = Math.abs(wrap(Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x) - Math.atan2(q.ty - q.y, q.tx - q.x))), vc = a < .25 ? top : lerp(22, C.police.corner, clamp(a / 1.5, 0, 1)); q.want = Math.min(top, Math.sqrt(vc * vc + 2 * 8 * Math.max(0, d - 5))); }
+    }
+
+    // ---------- «носорог» ----------
+    _heavy(q, d, dt) {
+      const c = this.car, v = c.speed, T = this.city, set = m => { q.mode = m; q.mt = 0; }; q.mt = (q.mt || 0) + dt; q.turnK = 1; const bx = q.x - c.x, by = q.y - c.y, face = d > .1 ? (c.vx * bx + c.vy * by) / d : 0, tti = d / Math.max(8, R0.speed + face);
+      const open = () => q.sees && T.clear(q.x, q.y, c.x, c.y, 1.5);
+      if (q.mode === 'roam' || q.mode === 'cool') {
+        if (q.mode === 'cool' && q.mt > R0.cool) set('roam');
+        if (q.mode === 'roam' && (this.n + q.id) % 12 === 0 && face > 6 && tti >= R0.warn && open()) { const s = this._street(lerp(c.x, q.x, .3), lerp(c.y, q.y, .3)); if (s[0] !== 'b' && !this.strips.some(k => k.street === s)) { q.street = s; q.locked = false; q.pass = false; q.hitN = 0; q.min = 1e9; set('aim'); return; } }
+        // ждём на встречном курсе: к игроку вплотную не лезем
+        if (q.sees && d < 55) { q.look = null; this._leave(q); q.want = R0.roam; } else { const L = this.last, h = Math.atan2(L.vy, L.vx); this._follow(q, d > 90 ? { x: clamp(L.x + Math.cos(h) * 60, T.lim.x0 + 8, T.lim.x1 - 8), y: clamp(L.y + Math.sin(h) * 60, T.lim.y0 + 8, T.lim.y1 - 8) } : L, R0.roam); } return;
+      }
+      if (q.mode === 'aim') { q.tx = c.x; q.ty = c.y; q.want = 5; if (!open() || face < 0 && q.mt > .4) return set('cool'); if (tti <= R0.go) set('charge'); return; }
+      if (q.mode === 'charge') {
+        const s = Math.cos(q.course), z = Math.sin(q.course), near = -(bx * s + by * z), qv = hyp(q.vx, q.vy), close = (q.vx * -bx + q.vy * -by) / (d || 1) + face, t = near / Math.max(6, close); q.want = R0.speed; q.min = Math.min(q.min, d);
+        if (!q.locked) { q.course = q.h; const k = clamp(t, 0, 2.4), ax = c.x + c.vx * k, ay = c.y + c.vy * k; q.tx = ax; q.ty = ay; q.turnK = R0.turn; if (t <= R0.lock) { q.locked = true; q.course = q.h; q.lockN = this.n; } else if (q.mt > 5 || !q.sees && q.mt > 1.5) return set('turn'); }
+        else { q.tx = q.x + s * 20; q.ty = q.y + z * 20; q.straight = true; if (near < -3 && !q.pass) { q.pass = true; if (!q.hitN && q.min < R0.near && !this.over) this._pay(R0.points, 'Ушёл от «носорога»'); } if (q.pass && near < -9 || this.n - q.lockN > 200 || T.ray(q.x, q.y, q.course, 24) < 13) { q.straight = false; q.locked = false; set('turn'); } }
+        return;
+      }
+      if (q.mode === 'turn') { this._follow(q, this.last, 9); if (q.mt > 4.5 || q.mt > 1 && Math.abs(wrap(Math.atan2(c.y - q.y, c.x - q.x) - q.h)) < .5) set('cool'); }
+    }
+    // Угроза пройдена: очки начисляются на этом же шаге, если он чистый.
+    _pay(points, text) { this.due = (this.due || []).concat({ points, text, n: this.n }); }
+
+    // ---------- движение экипажа ----------
+    _integrate(q, dt) {
+      const P = C.police, cs = Math.cos(q.h), s = Math.sin(q.h); let u = q.vx * cs + q.vy * s, w = -q.vx * s + q.vy * cs; const off = q.free > 0 || q.want === null;
+      if (q.want === null) { const f = q.mode === 'parked' ? 9 : 5; u -= Math.sign(u) * Math.min(Math.abs(u), f * dt); w *= Math.exp(-dt * 4); q.r *= Math.exp(-dt * 3); q.brake = true; }
+      else {
+        let dh = wrap(Math.atan2(q.ty - q.y, q.tx - q.x) - q.h), want = q.want; if (q.straight) dh = 0;
+        if (q.back > 0) { q.back -= dt; want = -6; dh = -dh; } else if (Math.abs(dh) > .55) want = Math.min(want, Math.max(5, lerp(want, 7, clamp((Math.abs(dh) - .55) / 1.1, 0, 1))));
+        if (q.back <= 0 && !q.straight) {
+          // скорость, на которой дуга к цели ещё проходится, и запас до стены по ходу
+          const reach = clamp(hyp(q.tx - q.x, q.ty - q.y), 6, 70), v = hyp(q.vx, q.vy); want = Math.min(want, Math.max(7, Math.sqrt(this.side * reach / (2 * Math.max(.05, Math.sin(Math.min(Math.abs(dh), 1.5)))))));
+          if ((this.n + q.id) % 4 === 0) q.front = v > 6 ? this.city.ray(q.x, q.y, Math.atan2(q.vy, q.vx), 60) : 60; if (q.front < 58) want = Math.min(want, 7 + Math.sqrt(2 * 7 * Math.max(0, q.front - 7)));
+        }
+        // не въезжать в соседа по погоне
+        if (q.back <= 0 && !q.straight) for (const o of this.crews) { if (o === q) continue; const dx = o.x - q.x, dy = o.y - q.y, f = dx * cs + dy * s, l = -dx * s + dy * cs; if (f > 0 && f < 6 + u * .45 && Math.abs(l) < 2.4) { want = Math.min(want, Math.max(q.out ? 0 : 3, o.vx * cs + o.vy * s + (f - 6.5) * .9)); dh -= Math.sign(l || q.slot) * .16; } }
+        const acc = q.heavy ? R0.accel : this.accel, k = off ? .25 : 1; q.brake = want < u - 1; u += clamp((want - u) * 5, -P.brake, u > 24 ? acc * .72 : acc) * k * dt;
+        const max = Math.min(Math.abs(u) / P.radius, this.side / Math.max(3, Math.abs(u))) * (q.heavy && q.mode === 'charge' ? q.turnK * .5 : 1), to = q.straight ? wrap(q.course - q.h) * 6 : clamp(dh * 4.2, -max, max) * (u < -.5 ? -1 : 1); q.r += (to - q.r) * (1 - Math.exp(-dt * (off ? 2 : 11))); w *= Math.exp(-dt * (off ? 1.6 : 6));
+        const v = Math.abs(u); if (q.back <= 0 && Math.abs(want) > 4 && v < 3) { if ((q.stuck += dt) > .8) { q.back = .9 + (q.id % 3) * .2; q.stuck = 0; } } else q.stuck = Math.max(0, q.stuck - dt * 2);
+      }
+      q.vx = u * cs - w * s; q.vy = u * s + w * cs; q.r = clamp(q.r, -5, 5); q.h = q.straight ? q.course : wrap(q.h + q.r * dt); q.x += q.vx * dt; q.y += q.vy * dt;
+    }
+    _walls(q) {
+      const r = 4; for (const b of this.city.near(q.x - r, q.y - r, q.x + r, q.y + r)) { const c = DR.contact.sweep(q, 0, 0, b.body); if (!c) continue; q.x += c.nx * (c.depth + .004); q.y += c.ny * (c.depth + .004); const vn = -(q.vx * c.nx + q.vy * c.ny); if (vn <= 0) continue; const [x, y] = DR.contact.point(q, b.body, c.nx, c.ny); DR.contact.impulse(q, b.body, c.nx, c.ny, x, y, .08, .2); if (vn > 8) this._hurt(q, vn * .7); }
+    }
+    _pairs() {
+      const L = this.crews; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 9) continue; const c = DR.contact.sweep(a, 0, 0, b); if (!c) continue; const k = b.mass / (a.mass + b.mass), p = c.depth + .004; a.x += c.nx * p * k; a.y += c.ny * p * k; b.x -= c.nx * p * (1 - k); b.y -= c.ny * p * (1 - k); const vn = -((a.vx - b.vx) * c.nx + (a.vy - b.vy) * c.ny); if (vn <= .2) continue; const [x, y] = DR.contact.point(a, b, c.nx, c.ny); DR.contact.impulse(a, b, c.nx, c.ny, x, y); if (vn > 4) { this._hurt(a, vn * k); this._hurt(b, vn * (1 - k)); a.free = Math.max(a.free, .25); b.free = Math.max(b.free, .25); } }
+    }
+    _loose(dt) { // барьеры и шипы
+      const c = this.car;
+      for (const b of this.blocks) { b.t += dt; for (const p of b.parts) if (p.kind === 'barrier') { p.px = p.x; p.py = p.y; p.ph = p.h; if (!p.vx && !p.vy && !p.r) continue; const f = Math.exp(-dt * 2.6); p.vx *= f; p.vy *= f; p.r *= f; p.x += p.vx * dt; p.y += p.vy * dt; p.h = wrap(p.h + p.r * dt); if (hyp(p.vx, p.vy) < .1) p.vx = p.vy = p.r = 0; } if ((b.done || b.t > B.wait) && hyp(b.x - c.x, b.y - c.y) > 90 && !this.city.sees(b.x, b.y, c.x, c.y)) b.gone = true; }
+      for (const s of this.strips) { s.t += dt; if (s.used && s.t > s.usedT + 1.5 || (s.t > S0.wait || s.side < 0 && s.t > s.passT + 3) && hyp(s.x - c.x, s.y - c.y) > 60) s.gone = true; }
+      if (this.blocks.some(b => b.gone)) this.blocks = this.blocks.filter(b => !b.gone); if (this.strips.some(s => s.gone)) this.strips = this.strips.filter(s => !s.gone);
+    }
+    _hurt(q, loss) {
+      const k = loss / q.body.strength; q.dmg = Math.max(q.dmg, k); if (q.out || k < 3) return; q.hurt += k; if (k < C.out.loss && q.hurt < C.out.total) return;
+      q.out = this.n; q.mode = q.mode === 'parked' ? 'parked' : 'drive'; q.locked = q.straight = false; q.free = 9; if (this.state2 === 'chase') this.active += C.out.bonus; this.spawnT = Math.max(this.spawnT, C.spawn.again); const c = this.car; this.emit('crash', { id: q.id, v: loss, dist: hyp(q.x - c.x, q.y - c.y), rel: 0 });
+    }
+
+    obstacles() {
+      const c = this.car, r = 7 + c.speed * .02, out = this.city.near(c.x - r, c.y - r, c.x + r, c.y + r).map(b => b.body);
+      for (const q of this.crews) if (Math.abs(q.x - c.x) + Math.abs(q.y - c.y) < 16) out.push(q); for (const b of this.blocks) if (Math.abs(b.x - c.x) + Math.abs(b.y - c.y) < 50) for (const p of b.parts) if (p.kind === 'barrier') out.push(p); return out;
+    }
+    onHit(o, hit) {
+      this.lastLoss = hit.loss; for (const b of this.blocks) if (b.parts.includes(o)) b.dirty = true; if (o.kind !== 'crew') return; const c = this.car;
+      const front = (o.x - c.x) * Math.cos(c.h) + (o.y - c.y) * Math.sin(c.h) > c.hl * .8 ? c.body.front : 1, share = c.mass / (c.mass + o.mass); // удар передком тяжёлой машины ломает сильнее
+      o.hitN = this.n; o.free = Math.max(o.free, clamp(hit.closing / 14, .15, .9)); o.ram = 0; this._hurt(o, hit.closing * share * front);
+    }
+
+    // ---------- правила ----------
+    maneuvers() { for (const e of this.due || []) this.series.add(this.n, e.points, e.text); this.due = null; }
+    rules(dt) {
+      const c = this.car, A = C.arrest, S = C.see, n = this.n, chase = this.state2 === 'chase'; if (this.due && n - this.due[0].n > 1) this.due = null;
+      // прорыв блокпоста: пересечь его линию и ещё четверть секунды ничего не задеть
+      for (const b of this.blocks) { if (b.done) continue; const s = b.v ? c.y - b.s : c.x - b.s, l = b.v ? c.x : c.y, side = Math.sign(s); if (b.side && side && side !== b.side && Math.abs(s) < 6 && l > b.lo && l < b.hi && c.speed > B.speed) b.passN = n; b.side = side; if (b.passN && b.dirty) b.done = true; else if (b.passN && n - b.passN >= 30) { b.done = true; if (this.scoring) this.series.add(n, B.points, 'Прорыв блокпоста'); } }
+      for (const s of this.strips) { const d = s.v ? c.y - s.s : c.x - s.s, side = Math.sign(d); if (!s.used && Math.abs(d) < 6 && DR.contact.sweep({ x: c.x, y: c.y, h: c.h, hl: 1.7, hw: .85 }, 0, 0, s)) { s.used = true; s.usedT = s.t; this.spiked = S0.time; c.gripK = S0.grip; c.driveK = S0.drive; this.emit('spikes', {}); } if (s.first === undefined && side) s.first = side; if (s.side >= 0 && side && side !== s.first) { s.side = -1; s.passT = s.t; } }
+      if (this.state2 !== 'calm') this.survival += dt;
+      if (chase) {
+        this.active += dt; const lost = (n - this.sawN) / 120; if (lost >= S.lost && this._nearest() > S.far) { this.state2 = 'search'; this.searchT = 0; this.searchN = n; for (const q of this.crews) if (q.heavy && q.mode !== 'roam') { q.mode = 'cool'; q.mt = 0; q.straight = q.locked = false; } }
+        const stop = c.speed < A.speed && this.crews.some(q => !q.out && hyp(q.x - c.x, q.y - c.y) < 11 && DR.contact.gap(c, q) <= A.near);
+        if (stop) { this.arrestT += dt; this.outT = 0; } else if (this.arrestT && (this.outT += dt) > A.grace) this.arrestT = 0;
+        if (this.arrestT >= A.time) this.end('arrest', .9);
+      } else {
+        this.arrestT = 0;
+        if (this.state2 === 'search') { if (this.sawN === n) this.state2 = 'chase'; else if ((this.searchT += dt) >= C.search.time) { this.state2 = 'calm'; this.escapes++; this.series.add(n, C.escape, 'Отрыв'); } }
+        else if (!this.choice && !this.series.open) this.choice = true;
+      }
+      if (n % 12 === 0 && this.state2 !== 'calm') this._sirens();
+    }
+    _nearest() { let d = Infinity; for (const q of this.crews) if (!q.out) d = Math.min(d, hyp(q.x - this.car.x, q.y - this.car.y)); return d; }
+    // Для будущих сирен: расстояние и скорость сближения двух ближайших экипажей.
+    _sirens() { const c = this.car; this.crews.filter(q => !q.out).map(q => { const dx = q.x - c.x, dy = q.y - c.y, d = hyp(dx, dy) || 1; return { id: q.id, dist: d, rel: -((q.vx - c.vx) * dx + (q.vy - c.vy) * dy) / d, side: Math.sign(dx) || 1 }; }).sort((a, b) => a.dist - b.dist).slice(0, 2).forEach(e => this.emit('siren', e)); }
+    // Предупреждения для табло: что впереди и где.
+    get warns() {
+      const c = this.car, out = []; for (const q of this.crews) if (q.heavy && !q.out && (q.mode === 'aim' || q.mode === 'charge' && !q.pass)) out.push({ kind: 'rhino', x: q.x, y: q.y, hot: q.mode === 'charge' });
+      const ahead = o => hyp(o.x - c.x, o.y - c.y) < 150 && (o.x - c.x) * c.vx + (o.y - c.y) * c.vy > 0; for (const s of this.strips) if (!s.used && ahead(s)) out.push({ kind: 'spikes', x: s.x, y: s.y, gate: s.v ? { x: s.free, y: s.y } : { x: s.x, y: s.free } }); for (const b of this.blocks) if (!b.done && !b.passN && ahead(b)) out.push({ kind: 'block', x: b.x, y: b.y, gate: b.v ? { x: b.free, y: b.y } : { x: b.x, y: b.free } }); return out;
+    }
+
+    // Выбор после отрыва.
+    next() {
+      const L = Math.min(4, this.level); this.active = Math.max(this.active, C.levels[L].at); this.wave++; this.choice = false; this.state2 = 'chase'; this.sawN = this.n; this.radioN = this.n + C.see.radio * 120; this._remember(); this.spawnT = 0; this.spikeT = 8; this.strips.length = 0;
+      const c = this.car; this.crews = this.crews.filter(q => hyp(q.x - c.x, q.y - c.y) < 100 || this.city.sees(q.x, q.y, c.x, c.y)); for (const q of this.crews) { q.look = null; q.pathN = -1e9; }
+    }
+    finish() { this.choice = false; this.end('escape', .1); }
+    step() { const r = super.step(); if (r) { this.run.time = this.survival; this.run.extra = [['Розыск', '★'.repeat(this.level) + '☆'.repeat(5 - this.level)], ['Отрывов', String(this.escapes)]]; } return r; }
+    info() { const t = Math.floor(this.survival); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
 // ---- input.js ----
 // Ввод одним пальцем: плавающий джойстик. Направление от центра к пальцу —
 // желаемое направление движения в координатах экрана, длина — газ 0..100%.
@@ -7296,6 +7669,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     }
 
     clearSkids() {
+      if (this.skin) this.skin.clear();
       this.tiles.clear();
       for (const k in this.lastSkid) this.lastSkid[k] = null;
     }
@@ -7319,7 +7693,9 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
         base.drawImage(c, i+PAD, j+PAD);
     }
 
+    // skin — другая карта вместо площадки: рисует землю и препятствия сама
     _mark(x0,y0,x1,y1,intensity) {
+      if (this.skin) return this.skin.mark(x0,y0,x1,y1,intensity);
       // Отдельный кусок выделяется только под уже оставленные следы.
       const margin = PAD*TEXEL+.21;
       const left = Math.floor((Math.min(x0,x1)-margin)/SIDE);
@@ -7446,6 +7822,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
 
     draw(alpha, ui) {
       if (this.quality !== this.cfg.quality || this.auto !== this.cfg.autoResolution) this.resize();
+      if (this.skin) return this.skin.draw(this, alpha, ui);
       const x = this.ctx, W = this.W, H = this.H, dpr = this.dpr;
       const car = this.view || this.world.car, T = this.world.track, z = this.cam.zoom;
       const L = T.lot, scale = dpr*z;
@@ -9332,10 +9709,10 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       const card = h('div', 'card');
       const head = h('div', 'chead');
       const over = this.view === 'result' && this.challenge.run.reason;
-      const title = over ? ENDING[over] : { list: 'Испытания', result: 'Финиш', pause: 'Пауза', mode: 'ARC 02', nogl: 'Нет 3D' }[this.view];
+      const title = over ? ENDING[over] : { list: 'Испытания', result: 'Финиш', pause: 'Пауза', mode: 'ARC 02', nogl: 'Нет 3D', wave: 'Отрыв!' }[this.view];
       head.append(h('b', null, title));
       if (this.view !== 'mode' && this.mode === 'career') head.append(h('span', 'bal', money(this.progress.balance)));
-      if (this.view !== 'pause' && !(this.view === 'mode' && (!this.prog.career.data.mode || !this.engineId))) { const x = btn('btn', '✕', () => this.exit()); x.title = 'Закрыть'; head.append(x); }
+      if (this.view !== 'pause' && this.view !== 'wave' && !(this.view === 'mode' && (!this.prog.career.data.mode || !this.engineId))) { const x = btn('btn', '✕', () => this.exit()); x.title = 'Закрыть'; head.append(x); }
       card.append(head);
       this['_' + this.view](card);
       if (!this.progress.persistent) card.append(h('div', 'warn', 'Память браузера недоступна: деньги и детали сохранятся только до закрытия игры.'));
@@ -9408,10 +9785,15 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       if (r.sandbox) card.append(h('p', 'sub', 'Свободный заезд: рекорд карьеры не меняется.')); else if (!r.pb) row('Рекорд', r.best === null ? '—' : DR.fmtNum(r.best));
       const f = h('div', 'two'); f.append(btn('act alt', 'В гараж', () => this.open('garage')), btn('act', 'Ещё раз', () => this.start(def.id))); card.append(f);
     }
+    _wave(card) {
+      const c = this.challenge, L = Math.min(5, c.level + 1); card.append(h('div', 'big', '+' + DR.fmtNum(DR.MODES.chase.escape)), h('p', 'sub', 'Полиция потеряла тебя. Очки заезда: ' + DR.fmtNum(c.series.banked) + '. Следующая волна начнётся с розыска ' + '★'.repeat(L) + '.'));
+      const f = h('div', 'two'); f.append(btn('act alt', 'Завершить', () => { this.close(); c.finish(); }), btn('act', 'Следующая волна', () => { this.close(); c.next(); })); card.append(f);
+    }
     _nogl(card) { card.append(h('p', 'sub', 'Браузер не дал включить 3D-графику. Закрой лишние вкладки и попробуй ещё раз. Остальные заезды работают.'), btn('act alt', 'К испытаниям', () => this.open('list'))); }
 
     // Раз в кадр.
     update() {
+      if (this.running && this.challenge.choice && !this.view) this.open('wave');
       const c = this.challenge, on = this.running, set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
       if (this.hud.hidden === on) { this.hud.hidden = !on; this.root.classList.toggle('run', on); }
       const demo = !!this.test && !on; if (this.demo.hidden === demo) { this.demo.hidden = !demo; this.root.classList.toggle('run', on || demo); }
@@ -9680,6 +10062,151 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 
+// ---- city-view.js ----
+// Картинка «Погони»: ночной город сверху. Использует камеру, дым и машину общего рендера.
+// Земля рисуется кусками 40 м в кэш, дома вытягиваются от центра кадра и дают объём.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {}), C = DR.MODES.chase, { clamp, lerp, wrap } = DR.util, PI = Math.PI, TAU = PI * 2;
+  const SIDE = 40, PX = 12.8, TILE = SIDE * PX, KEEP = 26, LEAN = .0068, hyp = Math.hypot;
+  const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+  const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
+  const glow = (r, g, b) => canvas(64, 64, x => { const q = x.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, `rgba(${r},${g},${b},.95)`); q.addColorStop(.25, `rgba(${r},${g},${b},.45)`); q.addColorStop(1, `rgba(${r},${g},${b},0)`); x.fillStyle = q; x.fillRect(0, 0, 64, 64); });
+  const rr = (x, X, Y, w, h, r) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, w, h, r) : x.rect(X, Y, w, h); };
+
+  // Машины полиции: заранее нарисованный вид сверху, нос вправо, 40 точек на метр.
+  function sprite(heavy) {
+    const P = heavy ? C.rhino : C.police, k = 40, L = P.hl * 2, W = P.hw * 2, m = .3; return canvas((L + m * 2) * k, (W + m * 2) * k, x => {
+      x.scale(k, k); x.translate(L / 2 + m, W / 2 + m); x.fillStyle = 'rgba(0,0,0,.42)'; rr(x, -L / 2 + .12, -W / 2 + .14, L, W, .4); x.fill();
+      x.fillStyle = '#0a0b0d'; for (const a of [L * .3, -L * .3]) for (const b of [1, -1]) x.fillRect(a - .36, b * (W / 2 - .06) - .14, .72, .28);
+      x.fillStyle = heavy ? '#15181e' : '#eef1f5'; rr(x, -L / 2, -W / 2, L, W, heavy ? .3 : .42); x.fill(); x.strokeStyle = 'rgba(0,0,0,.4)'; x.lineWidth = .05; x.stroke();
+      if (heavy) { x.fillStyle = '#2a2f39'; rr(x, L / 2 - 1.55, -W / 2 + .16, 1.35, W - .32, .15); x.fill(); x.fillStyle = '#9aa3b0'; rr(x, L / 2 - .12, -W / 2 + .08, .26, W - .16, .08); x.fill(); for (const b of [-.5, 0, .5]) x.fillRect(L / 2 - .35, b - .05, .4, .1); x.fillStyle = '#ffb020'; for (let i = 0; i < 4; i++) x.fillRect(L / 2 - 1.8, -W / 2 + .3 + i * .5, .1, .3); }
+      else { x.fillStyle = '#1b3f8f'; x.fillRect(-L / 2 + .3, -W / 2 + .02, L - .7, .2); x.fillRect(-L / 2 + .3, W / 2 - .22, L - .7, .2); x.fillStyle = '#17305f'; rr(x, L / 2 - 1.35, -.42, 1.2, .84, .12); x.fill(); }
+      x.fillStyle = '#10161f'; rr(x, L * .1, -W / 2 + .18, .72, W - .36, .2); x.fill(); rr(x, -L / 2 + .55, -W / 2 + .24, .5, W - .48, .14); x.fill(); x.fillStyle = heavy ? '#1f242c' : '#dfe4ea'; rr(x, -L / 2 + 1.05, -W / 2 + .2, L * .6 - 1.05 + .0, W - .4, .16); x.fill();
+      x.fillStyle = '#fff6cf'; for (const b of [1, -1]) x.fillRect(L / 2 - .2, b * (W / 2 - .32) - .17, .16, .34); x.fillStyle = '#8f1512'; for (const b of [1, -1]) x.fillRect(-L / 2 + .02, b * (W / 2 - .32) - .18, .12, .36);
+      x.fillStyle = '#0b0d11'; rr(x, -.28, -W / 2 + .26, .34, W - .52, .08); x.fill();
+    });
+  }
+
+  DR.CityView = class {
+    constructor(app) { this.app = app; this.city = null; this.tiles = new Map(); this.t = 0; }
+    open(run) {
+      this.run = run; if (!this.city) { this.city = DR.city(); this._assets(); } this.tiles.clear(); this.fx = []; this.trail = new Map(); this.t = 0; const r = this.app.render; r.skin = this; r.smoke.length = 0; r.clearSkids();
+    }
+    close() { this.run = null; this.tiles.clear(); if (this.app.render.skin === this) { this.app.render.skin = null; this.app.render.smoke.length = 0; this.app.render.clearSkids(); } }
+    _assets() {
+      this.red = glow(255, 40, 40); this.blue = glow(60, 120, 255); this.warm = glow(255, 206, 130); this.white = glow(255, 255, 255); this.pol = sprite(false); this.suv = sprite(true);
+      this.noise = canvas(256, 256, x => { for (let i = 0; i < 5200; i++) { const v = hash(i) > .5 ? 255 : 0; x.fillStyle = `rgba(${v},${v},${v},${.02 + hash(i + .3) * .045})`; x.fillRect(hash(i + .1) * 256, hash(i + .7) * 256, 1 + hash(i + .5) * 2, 1 + hash(i + .9) * 2); } });
+      this.beam = canvas(256, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,246,214,.62)'); g.addColorStop(.35, 'rgba(255,242,204,.24)'); g.addColorStop(1, 'rgba(255,240,200,0)'); x.filter = 'blur(5px)'; x.fillStyle = g; x.beginPath(); x.moveTo(6, h * .42); x.lineTo(w, 12); x.lineTo(w, h - 12); x.lineTo(6, h * .58); x.fill(); });
+      const c = this.city, L = c.lim, s = this.mapK = 2 * 92 / (L.x1 - L.x0); this.map = canvas(184, 184, x => { x.fillStyle = 'rgba(12,15,22,.86)'; x.fillRect(0, 0, 184, 184); x.lineCap = 'round'; x.strokeStyle = '#59647a'; for (const e of c.edges) { const a = c.nodes[e.a], b = c.nodes[e.b]; x.lineWidth = Math.max(3, e.w * s * .85); x.beginPath(); x.moveTo((a.x - L.x0) * s, (a.y - L.y0) * s); x.lineTo((b.x - L.x0) * s, (b.y - L.y0) * s); x.stroke(); } });
+    }
+
+    // ---------- земля ----------
+    _tile(i, j) {
+      const c = this.city, X = i * SIDE, Y = j * SIDE, W = c.walk; const cv = canvas(TILE, TILE, x => {
+        x.scale(PX, PX); x.translate(-X, -Y); x.fillStyle = '#343844'; x.fillRect(X, Y, SIDE, SIDE); const hits = (a, b, d, e) => a < X + SIDE && d > X && b < Y + SIDE && e > Y;
+        for (const y of c.yards) if (hits(y.x0, y.y0, y.x1, y.y1)) {
+          if (y.kind === 'plaza') { const cx = (y.x0 + y.x1) / 2, cy = (y.y0 + y.y1) / 2; x.fillStyle = '#3f4352'; x.fillRect(y.x0, y.y0, y.x1 - y.x0, y.y1 - y.y0); x.strokeStyle = 'rgba(210,190,150,.2)'; x.lineWidth = .35; for (let r = 14; r < 46; r += 5) { x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.stroke(); } }
+          else { x.fillStyle = '#2f333e'; x.fillRect(y.x0, y.y0, y.x1 - y.x0, y.y1 - y.y0); x.strokeStyle = 'rgba(230,234,240,.22)'; x.lineWidth = .14; if (y.kind === 'yard') { x.beginPath(); for (let k = y.x0 + 3; k < y.x1 - 2; k += 3) { x.moveTo(k, y.y1 - .5); x.lineTo(k, y.y1 - 5.5); } x.stroke(); } }
+        }
+        for (const s of c.streets) { const a = s.w / 2 + W; x.fillStyle = '#474c5a'; if (s.v) x.fillRect(s.c - a, s.a - a, a * 2, s.b - s.a + a * 2); else x.fillRect(s.a - a, s.c - a, s.b - s.a + a * 2, a * 2); }
+        x.strokeStyle = 'rgba(20,22,30,.35)'; x.lineWidth = .06; for (const s of c.streets) for (const o of [-1, 1]) { const p = s.c + o * (s.w / 2 + W / 2); x.beginPath(); for (let k = Math.floor((s.v ? Y : X) / 2) * 2; k < (s.v ? Y : X) + SIDE; k += 2) { if (s.v) { x.moveTo(p - W / 2, k); x.lineTo(p + W / 2, k); } else { x.moveTo(k, p - W / 2); x.lineTo(k, p + W / 2); } } x.stroke(); }
+        x.fillStyle = '#292c36'; for (const s of c.streets) { const a = s.w / 2; if (s.v) x.fillRect(s.c - a, s.a - a, s.w, s.b - s.a + s.w); else x.fillRect(s.a - a, s.c - a, s.b - s.a + s.w, s.w); }
+        x.fillStyle = '#2e323d'; for (const e of c.edges) if (e.street[0] === 'b') { const a = c.nodes[e.a], b = c.nodes[e.b]; x.strokeStyle = '#2e323d'; x.lineWidth = e.w - 3; x.lineCap = 'butt'; x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); }
+        // разметка между перекрёстками
+        const mark = (s, from, to) => {
+          const g = 5.2, a = from + g, b = to - g; if (b - a < 6) return; const line = (o, w, col, dash) => { x.strokeStyle = col; x.lineWidth = w; x.setLineDash(dash || []); x.beginPath(); if (s.v) { x.moveTo(s.c + o, a); x.lineTo(s.c + o, b); } else { x.moveTo(a, s.c + o); x.lineTo(b, s.c + o); } x.stroke(); x.setLineDash([]); };
+          if (s.main) { line(-.22, .16, 'rgba(255,205,80,.8)'); line(.22, .16, 'rgba(255,205,80,.8)'); for (const o of [-6.5, 6.5]) line(o, .16, 'rgba(235,238,244,.55)', [3, 4]); } else line(0, .17, 'rgba(255,205,80,.75)', [3.4, 3]); for (const o of [-1, 1]) line(o * (s.w / 2 - .5), .13, 'rgba(235,238,244,.4)');
+          x.fillStyle = 'rgba(235,238,244,.5)'; for (const [p, d] of [[from + 1.4, 1], [to - 4, 1]]) for (let k = -s.w / 2 + 1; k < s.w / 2 - .8; k += 1.5) if (s.v) x.fillRect(s.c + k, p, .8, 2.6); else x.fillRect(p, s.c + k, 2.6, .8);
+        };
+        for (const s of c.streets) { const cross = c.streets.filter(o => o.v !== s.v).sort((a, b) => a.c - b.c); for (let k = 1; k < cross.length; k++) { const f = cross[k - 1].c + cross[k - 1].w / 2, t = cross[k].c - cross[k].w / 2, a = s.w / 2 + W; if (s.v ? hits(s.c - a, f, s.c + a, t) : hits(f, s.c - a, t, s.c + a)) mark(s, f, t); } }
+        x.fillStyle = x.createPattern(this.noise, 'repeat'); x.save(); x.scale(1 / PX, 1 / PX); x.fillRect(X * PX, Y * PX, TILE, TILE); x.restore();
+        // тень у стен и свет фонарей
+        for (const b of c.blocks) if (hits(b.x0 - 3, b.y0 - 3, b.x1 + 3, b.y1 + 3)) { for (const [w, a] of [[4.4, .12], [2.6, .16], [1.2, .2]]) { x.strokeStyle = `rgba(6,7,12,${a})`; x.lineWidth = w; x.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); } }
+        x.globalCompositeOperation = 'lighter'; for (const s of c.streets) for (let k = Math.ceil((s.a + 14) / 28); k * 28 < s.b; k++) { const o = (k % 2 ? 1 : -1) * (s.w / 2 + .6), p = k * 28, lx = s.v ? s.c + o : p, ly = s.v ? p : s.c + o; if (!hits(lx - 15, ly - 15, lx + 15, ly + 15)) continue; x.globalAlpha = .34; x.drawImage(this.warm, lx - 14, ly - 14, 28, 28); x.globalAlpha = .9; x.fillStyle = '#fff1cf'; x.beginPath(); x.arc(lx, ly, .28, 0, TAU); x.fill(); } x.globalAlpha = 1;
+      });
+      return { cv, x: cv.getContext('2d'), n: 0 };
+    }
+    mark(x0, y0, x1, y1, a) {
+      if (hyp(x1 - x0, y1 - y0) > 5) return; const m = .4; for (let j = Math.floor((Math.min(y0, y1) - m) / SIDE); j <= Math.floor((Math.max(y0, y1) + m) / SIDE); j++) for (let i = Math.floor((Math.min(x0, x1) - m) / SIDE); i <= Math.floor((Math.max(x0, x1) + m) / SIDE); i++) { const t = this.tiles.get(i * 4096 + j); if (!t) continue; const x = t.x; x.setTransform(PX, 0, 0, PX, -i * TILE, -j * TILE); x.globalAlpha = Math.min(.7, .2 + a * .5); x.strokeStyle = '#07070a'; x.lineWidth = .3; x.lineCap = 'round'; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke(); }
+    }
+    clear() { this.tiles.clear(); }
+
+    // ---------- кадр ----------
+    draw(R, alpha, ui) {
+      const run = this.run, x = R.ctx, dpr = R.dpr, z = R.cam.zoom, k = dpr * z, cw = R.cv.width, ch = R.cv.height, cam = R.cam, tx = cw / 2 - cam.x * k, ty = ch / 2 - cam.y * k, L = -tx / k, T = -ty / k, Rt = (cw - tx) / k, B = (ch - ty) / k, dt = this.dt || 0; this.t += dt; const sees = (a, b, r) => a + r > L && a - r < Rt && b + r > T && b - r < B;
+      x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+      let made = 0; const n = ++this.count || (this.count = 1); for (let j = Math.floor(T / SIDE); j <= Math.floor(B / SIDE); j++) for (let i = Math.floor(L / SIDE); i <= Math.floor(Rt / SIDE); i++) { const key = i * 4096 + j; let t = this.tiles.get(key); const X = Math.round(tx + i * SIDE * k), Y = Math.round(ty + j * SIDE * k), W = Math.round(tx + (i + 1) * SIDE * k) - X, H = Math.round(ty + (j + 1) * SIDE * k) - Y; if (!t) { if (made >= 1 && this.warmed) { x.fillStyle = '#2b2f3a'; x.fillRect(X, Y, W, H); continue; } t = this._tile(i, j); this.tiles.set(key, t); made++; } t.n = n; x.drawImage(t.cv, X, Y, W, H); } this.warmed = true;
+      if (!made) { const v = run.car.speed; if (v > 4) { const s = 34 / v, i = Math.floor((cam.x + run.car.vx * s) / SIDE), j = Math.floor((cam.y + run.car.vy * s) / SIDE), px = Math.abs(run.car.vy) > Math.abs(run.car.vx) ? [0, 1, -1] : [0], py = px.length > 1 ? [0] : [0, 1, -1]; out: for (const a of px) for (const b of py) { const key = (i + a) * 4096 + j + b; if (!this.tiles.has(key)) { const t = this._tile(i + a, j + b); t.n = n; this.tiles.set(key, t); break out; } } } }
+      if (this.tiles.size > KEEP) { let old = null; for (const [q, t] of this.tiles) if (t.n < n && (!old || t.n < old[1])) old = [q, t.n]; if (old) this.tiles.delete(old[0]); }
+      x.setTransform(k, 0, 0, k, tx, ty); const car = R.view || run.car, pos = q => q.px === undefined || q.kind === 'barrier' ? q : { x: lerp(q.px, q.x, alpha), y: lerp(q.py, q.y, alpha), h: q.ph + wrap(q.h - q.ph) * alpha }, blink = this.t % .5 < .25;
+      // дорожка атаки «носорога», шипы, блокпосты
+      for (const q of run.crews) if (q.heavy && !q.out && (q.mode === 'aim' || q.mode === 'charge')) { const p = pos(q), a = q.mode === 'aim' ? p.h : q.course, l = this.city.ray(p.x, p.y, a, 110); x.save(); x.translate(p.x, p.y); x.rotate(a); const g = x.createLinearGradient(0, 0, l, 0), s = q.locked ? .5 : .22 + (blink ? .1 : 0); g.addColorStop(0, `rgba(255,60,40,${s})`); g.addColorStop(1, 'rgba(255,60,40,0)'); x.fillStyle = g; x.fillRect(2, -1.4, l, 2.8); if (q.locked) { x.strokeStyle = 'rgba(255,120,90,.9)'; x.lineWidth = .14; x.strokeRect(2, -1.4, l, 2.8); } x.restore(); }
+      for (const s of run.strips) if (sees(s.x, s.y, 16)) this._strip(x, s, blink); for (const b of run.blocks) if (sees(b.x, b.y, 20)) this._block(x, b, blink);
+      // свет фар под машинами
+      x.globalCompositeOperation = 'lighter'; const beam = (p, l, w, a) => { x.save(); x.translate(p.x, p.y); x.rotate(p.h); x.globalAlpha = a; x.drawImage(this.beam, 2, -w / 2, l, w); x.restore(); }; if (!run.wrecked) beam(car, 26, 13, .7); for (const q of run.crews) if (!q.out && sees(q.x, q.y, 26)) beam(pos(q), q.mode === 'aim' ? 34 : 22, 11, q.mode === 'aim' ? blink ? 1 : .3 : .5); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+      for (const q of run.crews) if (sees(q.x, q.y, 6)) { const p = pos(q), S = q.heavy ? this.suv : this.pol, m = .3; x.save(); x.translate(p.x, p.y); x.rotate(p.h); if (q.out) x.filter = 'none'; x.drawImage(S, -q.hl - m, -q.hw - m, (q.hl + m) * 2, (q.hw + m) * 2); if (q.out) { x.fillStyle = 'rgba(10,10,12,.55)'; x.fillRect(-q.hl, -q.hw, q.hl * 2, q.hw * 2); } else if (q.brake) { x.fillStyle = '#ff3a2c'; for (const b of [1, -1]) x.fillRect(-q.hl, b * (q.hw - .32) - .2, .16, .4); } x.restore(); this._skid(q, p); if (q.out && Math.random() < .16) R.smoke.push({ x: p.x + Math.cos(p.h) * 1.6, y: p.y + Math.sin(p.h) * 1.6, vx: Math.random() - .5, vy: -1 - Math.random(), r: .5, life: 1.8, t: 0, a: .16 }); }
+      if (run.wrecked) this._wreck(R, x, car, run); else R._car(x, car);
+      this._sparks(x, run, dt);
+      x.fillStyle = '#c9cedb'; for (const p of R.smoke) { if (!sees(p.x, p.y, p.r)) continue; x.globalAlpha = p.a * (1 - p.t / p.life); x.beginPath(); x.arc(p.x, p.y, p.r, 0, TAU); x.fill(); } x.globalAlpha = 1;
+      // мигалки
+      x.globalCompositeOperation = 'lighter'; if (run.state2 !== 'calm') for (const q of run.crews) if (!q.out && sees(q.x, q.y, 13)) { const p = pos(q), f = (this.t * 2.6 + q.id * .37) % 1, a = f < .5 ? 1 : -1, s = q.heavy ? 17 : 15; for (const e of [1, -1]) { const lx = p.x - Math.sin(p.h) * e * .55, ly = p.y + Math.cos(p.h) * e * .55, on = e === a; x.globalAlpha = on ? .85 : .12; x.drawImage(e > 0 ? this.red : this.blue, lx - s / 2, ly - s / 2, s, s); x.globalAlpha = on ? 1 : .3; x.drawImage(this.white, lx - .7, ly - .7, 1.4, 1.4); } } x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+      this._houses(x, cam, L, T, Rt, B); this._arrest(x, run, car); x.setTransform(dpr, 0, 0, dpr, 0, 0); this._signs(x, R, run, car); this._map(x, R, run, car); if (ui && ui.joy) R._joy(x, ui.joy);
+    }
+    _skid(q, p) { const w = Math.abs(-q.vx * Math.sin(q.h) + q.vy * Math.cos(q.h)), pts = [-.75, .75].map(s => [p.x - Math.cos(p.h) * 1.4 - Math.sin(p.h) * s, p.y - Math.sin(p.h) * 1.4 + Math.cos(p.h) * s]), was = this.trail.get(q.id); if (w > 2.4 && was) pts.forEach((a, i) => this.mark(was[i][0], was[i][1], a[0], a[1], clamp(w / 9, 0, .8))); this.trail.set(q.id, w > 2.4 ? pts : null); }
+    _strip(x, s, blink) {
+      x.save(); x.translate(s.x, s.y); x.rotate(s.h); x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(-s.hl, -s.hw + .15, s.hl * 2, s.hw * 2); x.fillStyle = s.used ? '#4a4d55' : '#15171c'; x.fillRect(-s.hl, -s.hw, s.hl * 2, s.hw * 2); x.fillStyle = s.used ? '#7a7f8a' : '#e9eef5'; x.beginPath(); for (let i = -s.hl + .2; i < s.hl - .1; i += .42) { x.moveTo(i, s.hw - .08); x.lineTo(i + .13, -s.hw + .04); x.lineTo(i + .26, s.hw - .08); } x.fill(); x.restore();
+      if (s.used) return; const e = Math.sign(s.free - (s.v ? s.x : s.y)); for (const o of [-1, 1]) { const a = s.v ? s.x + o * s.hl : s.x, b = s.v ? s.y : s.y + o * s.hl; if (blink) { x.globalCompositeOperation = 'lighter'; x.drawImage(o === e ? this.warm : this.red, a - 3.4, b - 3.4, 6.8, 6.8); x.globalCompositeOperation = 'source-over'; } x.fillStyle = '#ffb020'; x.beginPath(); x.arc(a, b, .3, 0, TAU); x.fill(); } this._gate(x, s);
+    }
+    // Стрелки объезда на асфальте.
+    _gate(x, s) { const a = s.v ? s.free : s.x, b = s.v ? s.y : s.free; x.strokeStyle = 'rgba(63,224,197,.75)'; x.lineWidth = .32; x.lineJoin = 'round'; x.save(); x.translate(a, b); if (!s.v) x.rotate(PI / 2); if ((s.v ? this.run.car.y - s.y : s.x - this.run.car.x) < 0) x.rotate(PI); for (let i = 0; i < 3; i++) { x.globalAlpha = .35 + .65 * ((this.t * 2.4 + i / 3) % 1); x.beginPath(); x.moveTo(-1.5, 5 - i * 3.2); x.lineTo(0, 3.4 - i * 3.2); x.lineTo(1.5, 5 - i * 3.2); x.stroke(); } x.globalAlpha = 1; x.restore(); }
+    _block(x, b, blink) {
+      for (const p of b.parts) if (p.kind === 'barrier') { x.save(); x.translate(p.x, p.y); x.rotate(p.h); x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(-p.hl, -p.hw + .16, p.hl * 2, p.hw * 2); x.fillStyle = '#f3f3ee'; x.fillRect(-p.hl, -p.hw, p.hl * 2, p.hw * 2); x.fillStyle = '#ff5a1f'; for (let i = 0; i < 3; i++) x.fillRect(-p.hl + .12 + i * .84, -p.hw, .42, p.hw * 2); x.fillStyle = blink ? '#ffcf4a' : '#7a5a18'; x.beginPath(); x.arc(0, 0, .17, 0, TAU); x.fill(); x.restore(); if (blink && !b.done) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = .6; x.drawImage(this.warm, p.x - 2.2, p.y - 2.2, 4.4, 4.4); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; } }
+      if (!b.done && !b.passN) this._gate(x, b);
+    }
+    _wreck(R, x, car, run) {
+      const it = run.debris.items; x.save(); x.translate(car.x, car.y); x.rotate(car.h); x.fillStyle = 'rgba(0,0,0,.4)'; rr(x, -2.05, -.75, 4.1, 1.85, .4); x.fill(); x.fillStyle = '#b8401f'; rr(x, -2.2, -.92, 4.2, 1.84, .4); x.fill(); x.fillStyle = '#1a1c21'; rr(x, .75, -.72, 1.2, 1.44, .2); x.fill(); x.fillStyle = '#22303c'; rr(x, .15, -.74, .6, 1.48, .2); x.fill(); rr(x, -1.55, -.68, .45, 1.36, .15); x.fill(); x.fillStyle = '#a83a1c'; rr(x, -1.1, -.72, 1.3, 1.44, .18); x.fill(); x.restore();
+      for (const p of it) { if (!p.on) continue; const s = 1 + p.z * .12; x.fillStyle = 'rgba(0,0,0,.3)'; x.beginPath(); x.arc(p.x + p.z * .5, p.y + p.z * .6, .3, 0, TAU); x.fill(); x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.scale(s, s * Math.max(.25, Math.abs(Math.cos(p.p)))); if (p.kind === 'wheel') { x.fillStyle = '#0c0d10'; rr(x, -.34, -.34, .68, .68, .3); x.fill(); x.fillStyle = '#8d959f'; x.beginPath(); x.arc(0, 0, .17, 0, TAU); x.fill(); } else if (p.kind === 'hood') { x.fillStyle = '#e8542c'; x.fillRect(-.6, -.72, 1.2, 1.44); x.fillStyle = '#fff3e6'; x.fillRect(-.6, -.12, 1.2, .24); } else if (p.kind === 'bumper') { x.fillStyle = '#c64320'; x.fillRect(-.15, -.88, .3, 1.76); } else { x.fillStyle = '#d24a26'; x.fillRect(-.12, -.07, .24, .14); } x.restore(); }
+      if (Math.random() < .5) R.smoke.push({ x: car.x + Math.cos(car.h) * 1.3, y: car.y + Math.sin(car.h) * 1.3, vx: Math.random() - .5, vy: -1.4 - Math.random(), r: .6, life: 1.6, t: 0, a: .2 });
+    }
+    _sparks(x, run, dt) {
+      for (const h of run.sparks) { const n = 5 + h.a * 22 | 0; for (let i = 0; i < n; i++) { const v = 3 + Math.random() * 13 * (.4 + h.a), a = Math.atan2(h.ny, h.nx) + (Math.random() - .5) * 2.4; this.fx.push({ x: h.x, y: h.y, vx: Math.cos(a) * v + h.vx * .4, vy: Math.sin(a) * v + h.vy * .4, t: .15 + Math.random() * .3 }); } } run.sparks.length = 0; if (this.fx.length > 160) this.fx.splice(0, this.fx.length - 160);
+      if (!this.fx.length) return; x.strokeStyle = '#ffd27a'; x.lineWidth = .09; x.beginPath(); this.fx = this.fx.filter(p => { p.t -= dt; if (p.t <= 0) return false; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .97; p.vy *= .97; x.moveTo(p.x, p.y); x.lineTo(p.x - p.vx * .03, p.y - p.vy * .03); return true; }); x.stroke();
+    }
+    // Дома: стены от основания к крыше, сдвинутой от центра кадра. Ближние рисуются последними.
+    _houses(x, cam, L, T, R, B) {
+      const m = 12, list = this.city.near(L - m, T - m, R + m, B + m).map(b => ({ b, d: hyp(Math.max(b.x0 - cam.x, 0, cam.x - b.x1), Math.max(b.y0 - cam.y, 0, cam.y - b.y1)) })).sort((a, b) => b.d - a.d);
+      const up = (v, c, f) => c + (v - c) * f;
+      for (const { b } of list) {
+        const f = 1 + b.h * LEAN, X0 = up(b.x0, cam.x, f), X1 = up(b.x1, cam.x, f), Y0 = up(b.y0, cam.y, f), Y1 = up(b.y1, cam.y, f), t = b.tone, sides = []; if (cam.x < b.x0) sides.push([b.x0, b.y0, b.x0, b.y1, .8]); else if (cam.x > b.x1) sides.push([b.x1, b.y0, b.x1, b.y1, 1]); if (cam.y < b.y0) sides.push([b.x0, b.y0, b.x1, b.y0, .65]); else if (cam.y > b.y1) sides.push([b.x0, b.y1, b.x1, b.y1, 1.15]);
+        for (const [ax, ay, bx, by, l] of sides) {
+          x.fillStyle = `rgb(${(30 + t * 16) * l | 0},${(33 + t * 10) * l | 0},${(48 + t * 10) * l | 0})`; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.lineTo(up(bx, cam.x, f), up(by, cam.y, f)); x.lineTo(up(ax, cam.x, f), up(ay, cam.y, f)); x.fill();
+          // окна: ряды штрихов, у каждого этажа свой рисунок
+          const floors = Math.min(7, b.h / 3.4 | 0), wide = hyp(ax === bx ? cam.x - ax : cam.y - ay) * LEAN * 1.5; if (wide < .09) continue; x.lineWidth = Math.min(1.1, wide); for (let i = 1; i <= floors; i++) { const g = 1 + b.h * LEAN * (i - .45) / floors, h = hash(b.x0 + b.y0 * 3 + i * 7 + l); x.strokeStyle = h > .72 ? 'rgba(150,196,255,.5)' : `rgba(255,${196 + h * 40 | 0},${120 + h * 60 | 0},${.38 + h * .4})`; x.setLineDash([1.1, .9 + h, 1.1, 3 + h * 5]); x.lineDashOffset = h * 9; x.beginPath(); x.moveTo(up(ax, cam.x, g), up(ay, cam.y, g)); x.lineTo(up(bx, cam.x, g), up(by, cam.y, g)); x.stroke(); } x.setLineDash([]);
+        }
+        const v = 40 + t * 22; x.fillStyle = `rgb(${v * .86 | 0},${v * .92 | 0},${v * 1.18 | 0})`; x.fillRect(X0, Y0, X1 - X0, Y1 - Y0); x.strokeStyle = `rgba(150,164,196,${.28 + t * .2})`; x.lineWidth = .4; x.strokeRect(X0 + .2, Y0 + .2, X1 - X0 - .4, Y1 - Y0 - .4);
+        // крыша: надстройки и вентиляция
+        const w = X1 - X0, h = Y1 - Y0; x.fillStyle = 'rgba(0,0,0,.28)'; const n = 1 + (t * 3 | 0); for (let i = 0; i < n; i++) { const a = hash(b.x0 + i * 3.1), c = hash(b.y0 + i * 5.7), bw = 2 + a * 4, bh = 2 + c * 3, px = X0 + 2 + a * Math.max(0, w - bw - 4), py = Y0 + 2 + c * Math.max(0, h - bh - 4); x.fillRect(px + .5, py + .6, bw, bh); x.fillStyle = `rgb(${v * 1.15 | 0},${v * 1.2 | 0},${v * 1.4 | 0})`; x.fillRect(px, py, bw, bh); x.fillStyle = 'rgba(0,0,0,.28)'; }
+        if (b.h > 24) { x.fillStyle = this.t % 1.6 < .8 ? '#ff4a3a' : '#5a1a16'; x.beginPath(); x.arc((X0 + X1) / 2, (Y0 + Y1) / 2, .4, 0, TAU); x.fill(); }
+      }
+    }
+    _arrest(x, run, c) { if (!run.arrest || run.over) return; x.lineWidth = .5; x.lineCap = 'round'; x.strokeStyle = 'rgba(8,10,14,.6)'; x.beginPath(); x.arc(c.x, c.y, 4, 0, TAU); x.stroke(); x.strokeStyle = '#ff4a3a'; x.beginPath(); x.arc(c.x, c.y, 4, -PI / 2, -PI / 2 + TAU * run.arrest); x.stroke(); }
+    // Предупреждения у края экрана: направление, что впереди, сколько метров.
+    _signs(x, R, run, c) {
+      const W = R.W, H = R.H, top = H > W ? 252 : 60, bot = 120, z = R.cam.zoom, name = { rhino: 'ТАРАН', spikes: 'ШИПЫ', block: 'БЛОКПОСТ' }; x.textAlign = 'center'; x.textBaseline = 'middle';
+      for (const w of run.warns) { const sx = W / 2 + (w.x - R.cam.x) * z, sy = H / 2 + (w.y - R.cam.y) * z, in2 = sx > 46 && sx < W - 60 && sy > top && sy < H - 60; let px = sx, py = sy - 34; const a = Math.atan2(w.y - c.y, w.x - c.x); if (!in2) { const cx = W / 2 + (c.x - R.cam.x) * z, cy = H / 2 + (c.y - R.cam.y) * z, dx = Math.cos(a), dy = Math.sin(a), k = Math.min(dx > 0 ? (W - 96 - cx) / dx : dx < 0 ? (52 - cx) / dx : 1e9, dy > 0 ? (H - bot - cy) / dy : dy < 0 ? (top + 20 - cy) / dy : 1e9); px = cx + dx * Math.max(0, k); py = cy + dy * Math.max(0, k); }
+        const hot = w.kind === 'rhino', pulse = hot && this.t % .3 < .15; x.fillStyle = hot ? pulse ? '#ff6a4a' : '#e02c1c' : w.kind === 'spikes' ? '#ffb020' : '#3f7dff'; x.save(); x.translate(px, py); if (!in2) { x.save(); x.rotate(a); x.beginPath(); x.moveTo(33, 0); x.lineTo(20, -10); x.lineTo(20, 10); x.fill(); x.restore(); } x.beginPath(); x.arc(0, 0, 18, 0, TAU); x.fill(); x.fillStyle = hot || w.kind === 'block' ? '#fff' : '#16181c'; x.font = '900 20px system-ui,sans-serif'; x.fillText('!', 0, 1); x.font = '800 12px system-ui,sans-serif'; const s = name[w.kind] + ' ' + Math.round(hyp(w.x - c.x, w.y - c.y)) + ' м', ty = py > H / 2 ? -28 : 28; if (w.gate) { const side = Math.cos(a) * (w.gate.y - w.y) - Math.sin(a) * (w.gate.x - w.x), t = side > 0 ? 'объезд →' : '← объезд', o = clamp(0, 48 - px, W - 48 - px), y2 = ty + (ty > 0 ? 15 : -15); x.lineWidth = 3; x.strokeStyle = 'rgba(6,8,12,.85)'; x.strokeText(t, o, y2); x.fillStyle = '#6ff0dc'; x.fillText(t, o, y2); } x.lineWidth = 3; x.strokeStyle = 'rgba(6,8,12,.85)'; x.strokeText(s, clamp(0, 48 - px, W - 48 - px), ty); x.fillStyle = '#fff'; x.fillText(s, clamp(0, 48 - px, W - 48 - px), ty); x.restore(); }
+    }
+    _map(x, R, run, c) {
+      const S = 78, W = R.W, X = W - S - 8 - (this.app.safeR || 0), Y = 162, L = this.city.lim, k = S / (L.x1 - L.x0), at = o => [X + (o.x - L.x0) * k, Y + (o.y - L.y0) * k]; x.save(); rr(x, X, Y, S, S, 12); x.clip(); x.globalAlpha = .62; x.drawImage(this.map, X, Y, S, S); x.globalAlpha = 1;
+      for (const s of run.strips) if (!s.used) { const p = at(s); x.fillStyle = '#ffb020'; x.fillRect(p[0] - 2, p[1] - 2, 4, 4); } for (const b of run.blocks) if (!b.done) { const p = at(b); x.fillStyle = '#ff7a3a'; x.fillRect(p[0] - 3, p[1] - 1.5, 6, 3); }
+      const on = this.t % .4 < .2; for (const q of run.crews) { if (q.out) continue; const p = at(q); if (run.state2 === 'search') { x.fillStyle = 'rgba(120,170,255,.2)'; x.beginPath(); x.moveTo(p[0], p[1]); x.arc(p[0], p[1], C.see.search * k, q.h - 1.4, q.h + 1.4); x.fill(); } x.fillStyle = q.heavy ? '#ff4a3a' : run.state2 === 'calm' ? '#8a93a3' : on ? '#6aa0ff' : '#ff6a6a'; x.beginPath(); x.arc(p[0], p[1], q.heavy ? 3.4 : 2.6, 0, TAU); x.fill(); }
+      if (run.state2 === 'search') { const p = at(run.last); x.strokeStyle = '#ffd640'; x.lineWidth = 1.2; x.beginPath(); x.arc(p[0], p[1], 5, 0, TAU); x.stroke(); }
+      const p = at(c); x.translate(p[0], p[1]); x.rotate(c.h); x.fillStyle = '#ffd640'; x.strokeStyle = '#16181c'; x.lineWidth = 1; x.beginPath(); x.moveTo(6, 0); x.lineTo(-4, -4); x.lineTo(-2, 0); x.lineTo(-4, 4); x.closePath(); x.fill(); x.stroke(); x.restore(); x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 1; rr(x, X, Y, S, S, 12); x.stroke();
+    }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
 // ---- run-hud.js ----
 // Табло режимов: очки серии × множитель, полоса трёх секунд, подпись действия, джойстик поверх 3D.
 // Только читает заезд. Время берёт из шагов заезда, поэтому на паузе всё стоит.
@@ -9696,12 +10223,13 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     constructor(root, app) {
       this.app = app; const e = this.el = h('div', 'serie'); e.hidden = true; e.setAttribute('aria-hidden', 'true');
       const top = h('div', 'sm'); this.b = h('b'); this.m = h('i'); top.append(this.b, this.m); const bar = h('div', 'sbar'); this.bar = h('i'); bar.append(this.bar); this.cap = h('p'); this.top = h('div', 'stop'); this.top.append(top, bar); e.append(this.top, this.cap);
-      this.stick = h('div', 'stick'); this.knob = h('i'); this.stick.append(this.knob); this.stick.hidden = true; root.append(e, this.stick); this.memo = new Map();
+      this.stick = h('div', 'stick'); this.knob = h('i'); this.stick.append(this.knob); this.stick.hidden = true; this.want = h('div', 'wanted'); this.want.hidden = true; this.stars = h('span'); this.lost = h('s'); this.say = h('small'); this.want.append(this.stars, this.lost, this.say); root.append(e, this.stick, this.want); this.root = root; this.memo = new Map();
     }
     set(el, key, v) { const k = this.memo.get(el) || {}; if (k[key] === v) return; k[key] = v; this.memo.set(el, k); if (key === 'text') el.textContent = v; else if (key === 'hidden') el.hidden = v; else if (key === 'class') el.className = v; else el.style[key] = v; }
     update(run, joy) {
       this.set(this.el, 'hidden', !run); this.set(this.stick, 'hidden', !(run && joy && run.def.view === 'road'));
-      if (!run) return;
+      this.set(this.want, 'hidden', !(run && run.levelInfo)); if (!!(run && run.levelInfo) !== this.root.classList.contains('city')) this.root.classList.toggle('city');
+      if (!run) return; if (run.levelInfo) this._chase(run);
       const S = run.series, n = run.n, C = M.series.caption, on = S.base > 0;
       this.set(this.top, 'visibility', on ? 'visible' : 'hidden');
       if (on) { this.set(this.b, 'text', num(S.base)); this.set(this.m, 'text', mult(S.mult)); const k = S.left(n); this.set(this.bar, 'transform', 'scaleX(' + k.toFixed(3) + ')'); this.set(this.bar, 'background', k < .34 ? '#ff7a4a' : '#ffd640'); }
@@ -9711,6 +10239,11 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       else if (a) { age = (n - at) / 120 / C; text = a.text + ' +' + num(a.points); }
       this.set(this.cap, 'text', age < 1 ? text : ''); this.set(this.cap, 'class', cls); this.set(this.cap, 'opacity', age < 1 ? String(Math.round((1 - age * age) * 20) / 20) : '0');
       if (joy) { const R = joy.R, d = Math.hypot(joy.px - joy.cx, joy.py - joy.cy), k = d > R ? R / d : 1; this.set(this.stick, 'width', R * 2 + 'px'); this.set(this.stick, 'height', R * 2 + 'px'); this.set(this.stick, 'transform', `translate(${joy.cx - R}px,${joy.cy - R}px)`); this.set(this.knob, 'transform', `translate(${(joy.px - joy.cx) * k}px,${(joy.py - joy.cy) * k}px)`); }
+    }
+    _chase(run) {
+      const st = run.state2, L = run.level; this.set(this.stars, 'text', '★'.repeat(L)); this.set(this.lost, 'text', '★'.repeat(5 - L)); let t = '', hot = false;
+      if (run.arrest) { t = 'Задержание: вырывайся'; hot = true; } else if (st === 'search') t = 'Поиск · ' + Math.max(1, Math.ceil(M.chase.search.time - run.searchT)) + ' с'; else if (st === 'calm') t = 'Ушёл!'; else if (run.spiked > 0) { t = 'Шины пробиты · ' + Math.ceil(run.spiked) + ' с'; hot = true; } else if (!run.seen) t = 'Тебя потеряли из виду';
+      this.set(this.say, 'text', t); this.set(this.want, 'class', 'wanted' + (hot ? ' hot' : ''));
     }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -9802,11 +10335,11 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       Object.assign(app.render.cam,{x:app.world.car.x,y:app.world.car.y,init:false,surge:0,lastSpeed:0}); };
     // ручной сброс позиции прерывает испытание
     app.resetCar = () => { app.career.abort(); app.placeCar(); };
-    app.road = new DR.HighwayView(app);
+    app.road = new DR.HighwayView(app); app.town = new DR.CityView(app);
     // Включить картинку заезда. null — вернуться к полигону. false — 3D на устройстве недоступно.
     app.showRun = run => {
-      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0;
-      if (!road) { app.road.close(); app.run = run; return true; }
+      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0; app.town.close();
+      if (!road) { app.road.close(); if (run && run.def.view === 'city') app.town.open(run); app.run = run; return true; }
       if (!app.road.open(run)) return false; app.run = run; return true;
     };
     app.ui = new DR.UI(document.getElementById('ui'), app);
@@ -9868,6 +10401,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       ev.length = 0;
 
       const onRoad = app.onRoad = !!app.run && app.run.def.view === 'road';
+      app.town.dt = app.career.paused ? 0 : dt;
       if (!onRoad) app.render.update(dt, clock.alpha);
       const I = app.input;
       const joy = I.joyActive ? { cx: I.cx, cy: I.cy, px: I.px, py: I.py, R: cfg.joyRadius, dead: cfg.joyDead, thr: inp.throttle } : null;

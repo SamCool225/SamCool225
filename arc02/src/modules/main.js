@@ -84,11 +84,11 @@
       Object.assign(app.render.cam,{x:app.world.car.x,y:app.world.car.y,init:false,surge:0,lastSpeed:0}); };
     // ручной сброс позиции прерывает испытание
     app.resetCar = () => { app.career.abort(); app.placeCar(); };
-    app.road = new DR.HighwayView(app);
+    app.road = new DR.HighwayView(app); app.town = new DR.CityView(app);
     // Включить картинку заезда. null — вернуться к полигону. false — 3D на устройстве недоступно.
     app.showRun = run => {
-      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0;
-      if (!road) { app.road.close(); app.run = run; return true; }
+      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0; app.town.close();
+      if (!road) { app.road.close(); if (run && run.def.view === 'city') app.town.open(run); app.run = run; return true; }
       if (!app.road.open(run)) return false; app.run = run; return true;
     };
     app.ui = new DR.UI(document.getElementById('ui'), app);
@@ -150,6 +150,7 @@
       ev.length = 0;
 
       const onRoad = app.onRoad = !!app.run && app.run.def.view === 'road';
+      app.town.dt = app.career.paused ? 0 : dt;
       if (!onRoad) app.render.update(dt, clock.alpha);
       const I = app.input;
       const joy = I.joyActive ? { cx: I.cx, cy: I.cy, px: I.px, py: I.py, R: cfg.joyRadius, dead: cfg.joyDead, thr: inp.throttle } : null;

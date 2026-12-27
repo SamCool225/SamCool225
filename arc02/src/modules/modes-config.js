@@ -74,6 +74,30 @@
         truck: { l: 10.6, w: 2.48, h: 3.6, mass: 14000, lanes: [2, 3], share: .14, slow: 2.4 },
       },
     },
+    // --- погоня ---
+    chase: {
+      // время активной погони, наибольшее число экипажей и их роли
+      levels: [
+        { at: 0, max: 2, tail: 2, cut: 0, block: 0, rhino: 0, spikes: 0 },
+        { at: 30, max: 3, tail: 2, cut: 1, block: 0, rhino: 0, spikes: 0 },
+        { at: 75, max: 4, tail: 2, cut: 1, block: 1, rhino: 0, spikes: 0 },
+        { at: 135, max: 5, tail: 2, cut: 1, block: 1, rhino: 1, spikes: 0 },
+        { at: 210, max: 6, tail: 2, cut: 2, block: 1, rhino: 1, spikes: 1, swap: 9 }, // swap: раз в столько секунд роли меняются
+      ],
+      start: { speed: 14, patrols: [25, 44] },                     // м/с; м позади игрока
+      see: { range: 120, rhino: 200, search: 80, close: 16, cone: 80, lost: 2, far: 40, radio: 6 }, // м; в поиске патруль смотрит вперёд, cone — град. в каждую сторону; с; radio — с, пока новая волна знает место
+      search: { time: 8, speed: 17 },
+      escape: 500,
+      spawn: { min: 115, max: 270, every: 6, again: 11, drop: 200 }, // м; с между подкреплениями, с после потери экипажа; дальше drop экипаж отстаёт
+      // машина патруля: слабая … сильная сборка игрока. Разница сборок сжата, но остаётся
+      police: { mass: 1650, hl: 2.35, hw: .95, body: { strength: .95, absorb: 0, front: 1.2 }, top: [35, 46], accel: [10, 12.5], side: [14, 15], brake: 12, radius: 6.5, corner: 18, watts: [110, 620] },
+      ram: { every: [[11, 16], [5, 9]], time: 1.5, push: [4, 7], keep: 7 }, // с между таранами на 1 и 5 уровне, с, м/с сверх игрока, м дистанция между таранами
+      out: { loss: 10, total: 24, bonus: 5 },                       // м/с удара, после которых экипаж выбывает; с к розыску
+      arrest: { speed: 5 * KMH, near: 4, time: 3, grace: .15 },
+      block: { points: 300, gap: 8, far: [115, 250], barrier: { mass: 220, hl: 1.25, hw: .3 }, speed: 30 * KMH, wait: 26 }, // м проезда; м до игрока; кг
+      rhino: { mass: 3900, hl: 2.65, hw: 1.12, body: { strength: 2.2, absorb: 0, front: 1.6 }, speed: 25, accel: 10, warn: 2.6, go: 2.3, lock: .8, turn: .9, near: 14, points: 200, cool: 8, roam: 15 }, // с до встречи: предупреждение, рывок, закрепление курса; рад/с; м
+      spikes: { gap: 7.5, time: 5, grip: .62, drive: .5, far: [100, 230], lead: 2.4, every: [16, 24], wait: 22 },
+    },
   };
 
   // Генератор случайных чисел с зерном: одинаковое зерно даёт одинаковый заезд.

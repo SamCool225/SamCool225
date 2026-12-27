@@ -118,6 +118,8 @@ canvas.road { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .stick { position: absolute; left: 0; top: 0; border-radius: 50%; box-sizing: border-box; border: 2px solid rgba(255,255,255,.4); background: rgba(10,14,18,.22); pointer-events: none !important; } .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(255,214,64,.85); }
 .chal.pts b { min-width: 0; } .arena .pad, .arena .btns .btn[title="Гараж"], .arena .btns .btn[title="Испытания"], .arena .btns .btn[title="Сброс позиции"] { display: none !important; }
 @media (max-height: 480px) { .serie { top: calc(8px + env(safe-area-inset-top)); left: 66%; width: 250px; } .sm b { font-size: 36px; } .sm i { font-size: 24px; } .serie p { font-size: 15px; margin-top: 5px; } }
+.wanted { position: absolute; left: 50%; top: calc(132px + env(safe-area-inset-top)); transform: translateX(-50%); font-size: 19px; letter-spacing: 3px; color: #ffd640; text-shadow: 0 1px 6px #000; pointer-events: none !important; white-space: nowrap; text-align: center; } .wanted[hidden] { display: none; } .wanted small { display: block; letter-spacing: 0; font-size: 14px; font-weight: 700; color: #9cc3ff; } .wanted.hot small { color: #ff8a7a; } .wanted s { text-decoration: none; color: rgba(255,255,255,.35); }
+.city .serie { top: calc(180px + env(safe-area-inset-top)); left: 38%; width: 64vw; } @media (max-height: 480px) { .wanted { top: calc(6px + env(safe-area-inset-top)); left: 60%; } .city .serie { top: calc(48px + env(safe-area-inset-top)); left: 60%; width: 250px; } }
 /* гараж */
 .mode { text-align: left; border: 2px solid #2b333d; border-radius: 14px; background: #20272f; color: #fff; padding: 14px; display: grid; gap: 5px; font-family: inherit; touch-action: manipulation; }
 .mode b { font-size: 20px; } .mode span { font-size: 14px; line-height: 1.35; } .mode i { font: 700 15px system-ui,sans-serif; color: #ffd640; margin-top: 4px; } .mode.main { border-color: #ffd640; }
@@ -184,6 +186,8 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = /*__ARC02_AUDIO__*/;
 /*__MODULE__ contact.js*/
 /*__MODULE__ mode-run.js*/
 /*__MODULE__ traffic.js*/
+/*__MODULE__ city.js*/
+/*__MODULE__ pursuit.js*/
 /*__MODULE__ input.js*/
 /*__MODULE__ render.js*/
 /*__MODULE__ ui.js*/
@@ -193,6 +197,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = /*__ARC02_AUDIO__*/;
 /*__MODULE__ garage.js*/
 /*__MODULE__ career-ui.js*/
 /*__MODULE__ highway-view.js*/
+/*__MODULE__ city-view.js*/
 /*__MODULE__ run-hud.js*/
 /*__MODULE__ main.js*/
 </script>

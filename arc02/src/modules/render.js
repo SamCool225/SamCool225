@@ -78,6 +78,7 @@
     }
 
     clearSkids() {
+      if (this.skin) this.skin.clear();
       this.tiles.clear();
       for (const k in this.lastSkid) this.lastSkid[k] = null;
     }
@@ -101,7 +102,9 @@
         base.drawImage(c, i+PAD, j+PAD);
     }
 
+    // skin — другая карта вместо площадки: рисует землю и препятствия сама
     _mark(x0,y0,x1,y1,intensity) {
+      if (this.skin) return this.skin.mark(x0,y0,x1,y1,intensity);
       // Отдельный кусок выделяется только под уже оставленные следы.
       const margin = PAD*TEXEL+.21;
       const left = Math.floor((Math.min(x0,x1)-margin)/SIDE);
@@ -228,6 +231,7 @@
 
     draw(alpha, ui) {
       if (this.quality !== this.cfg.quality || this.auto !== this.cfg.autoResolution) this.resize();
+      if (this.skin) return this.skin.draw(this, alpha, ui);
       const x = this.ctx, W = this.W, H = this.H, dpr = this.dpr;
       const car = this.view || this.world.car, T = this.world.track, z = this.cam.zoom;
       const L = T.lot, scale = dpr*z;
