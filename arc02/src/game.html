@@ -10,6 +10,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2a1f; col
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
+canvas.road { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; } canvas.road[hidden] { display: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 
@@ -108,6 +109,15 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
 .part { padding: 12px; border-radius: 12px; background: #20272f; display: flex; flex-direction: column; gap: 10px; } .ptop { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; } .ptop i { grid-row: span 2; font-size: 26px; font-style: normal; color: #ffd640; }
 .levels { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; } .lv { min-height: 52px; border: 2px solid transparent; border-radius: 10px; background: #2b333d; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-family: inherit; } .lv.on { border-color: #3fe0c5; }
 @media (max-height: 480px) { .card { width: min(100%, 640px); } .big { font-size: 32px; } .count { font-size: 80px; } }
+/* режимы */
+.serie { position: absolute; left: 50%; top: calc(134px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(76vw, 330px); text-align: center; pointer-events: none !important; text-shadow: 0 2px 10px rgba(0,0,0,.75), 0 0 2px #000; }
+.serie[hidden], .stick[hidden] { display: none; }
+.sm { display: flex; justify-content: center; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; line-height: 1; } .sm b { font-size: 46px; font-weight: 850; } .sm i { font: 800 30px system-ui,sans-serif; color: #ffd640; }
+.sbar { height: 6px; margin: 8px auto 0; width: 78%; border-radius: 3px; background: rgba(8,10,14,.5); overflow: hidden; } .sbar i { display: block; height: 100%; background: #ffd640; transform-origin: left; }
+.serie p { margin: 8px 0 0; min-height: 22px; font-size: 17px; font-weight: 700; } .serie p.ok { color: #3fe0c5; } .serie p.bad { color: #ff9a7a; }
+.stick { position: absolute; left: 0; top: 0; border-radius: 50%; box-sizing: border-box; border: 2px solid rgba(255,255,255,.4); background: rgba(10,14,18,.22); pointer-events: none !important; } .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(255,214,64,.85); }
+.chal.pts b { min-width: 0; } .arena .pad, .arena .btns .btn[title="Гараж"], .arena .btns .btn[title="Испытания"], .arena .btns .btn[title="Сброс позиции"] { display: none !important; }
+@media (max-height: 480px) { .serie { top: calc(8px + env(safe-area-inset-top)); left: 66%; width: 250px; } .sm b { font-size: 36px; } .sm i { font-size: 24px; } .serie p { font-size: 15px; margin-top: 5px; } }
 /* гараж */
 .mode { text-align: left; border: 2px solid #2b333d; border-radius: 14px; background: #20272f; color: #fff; padding: 14px; display: grid; gap: 5px; font-family: inherit; touch-action: manipulation; }
 .mode b { font-size: 20px; } .mode span { font-size: 14px; line-height: 1.35; } .mode i { font: 700 15px system-ui,sans-serif; color: #ffd640; margin-top: 4px; } .mode.main { border-color: #ffd640; }
@@ -173,6 +183,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = /*__ARC02_AUDIO__*/;
 /*__MODULE__ series.js*/
 /*__MODULE__ contact.js*/
 /*__MODULE__ mode-run.js*/
+/*__MODULE__ traffic.js*/
 /*__MODULE__ input.js*/
 /*__MODULE__ render.js*/
 /*__MODULE__ ui.js*/
@@ -181,6 +192,8 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = /*__ARC02_AUDIO__*/;
 /*__MODULE__ garage-scene.js*/
 /*__MODULE__ garage.js*/
 /*__MODULE__ career-ui.js*/
+/*__MODULE__ highway-view.js*/
+/*__MODULE__ run-hud.js*/
 /*__MODULE__ main.js*/
 </script>
 </body>

@@ -7,6 +7,9 @@
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (cls, text, fn) => { const b = h('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
   const money = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0кр';
+  // Заезды со счётом серии. Каждый знает свою карту и картинку: def.view.
+  const RUNS = () => ({ traffic: DR.TrafficRun, chase: DR.ChaseRun });
+  const ENDING = { wreck: 'Разбился', arrest: 'Задержан', quit: 'Заезд завершён', escape: 'Ушёл от погони' };
   // Настройки игрока, общие для обоих режимов: управление, звук, экран.
   const SHARED = Object.keys(DR.DEFAULTS).filter(k => /^(controls|handling|driftAngle|flick|steerSpeed|camPull|bovProfile|masterVol|engineVol|whistleVol|whistlePitch|airVol|flutterVol|bovVol|tireVol|whineVol|muted|scgTone|joyRadius|joyDead|gasPad|padThrottle|quality|autoResolution|camZoom|showDebug)$/.test(k));
   const PER_ENGINE = ['scg', 'gearVol'];                      // общие, но у каждого мотора свои
@@ -136,7 +139,10 @@
       const c = this.challenge;
       if (!c) return;
       if (c.state === 'done') { this.freezeT -= dt; return; }
-      if (c.step(this.app.world, dt) === 'finish') {
+      if (c.step(this.app.world, dt) === 'finish') this._finish(c);
+    }
+    _finish(c) {
+      {
         this.result = this.progress.finish(c.run);
         this.freezeT = 0.5;                // машина докатывается за карточкой результата
         this.app.input.reset();
@@ -149,9 +155,14 @@
       if (!eng) return this.open('garage');
       this.lastId = id; this.result = null; this.test = null;
       this.save();                         // мотор, выбранный по ссылке, должен пережить перезагрузку
-      this.close();
+      this.abort(); this.close();
       app.ui.toggleSettings(false);
       this.apply();
+      if (def.kind === 'mode') {
+        const run = new (RUNS()[id])(app.world, def, { engine: eng, build: this.progress.buildLabel(eng), seed: this.seed });
+        if (!app.showRun(run)) { app.placeCar(); return this.open('nogl'); }
+        app.placeCar(); run.attach(); this.challenge = run; app.ui.hideHint(); return;
+      }
       app.placeCar({ x: def.x, y: def.spawnY, h: -Math.PI / 2 });
       this.challenge = new DR.Challenge(def, eng, this.progress.buildLabel(eng));
       app.ui.hideHint();
@@ -162,8 +173,11 @@
       this.commit(); this.app.resetCar(); this.app.ui.hideHint();
       this.hDemo.textContent = 'Тест-драйв: ' + DR.motorTitle(id) + '. Без денег и рекордов.';
     }
-    abort() { if (this.challenge) this.challenge.abort(); this.challenge = null; }
+    // Заезд режима держит машину на своей карте: при выходе возвращаем её на полигон.
+    abort() { const c = this.challenge; this.challenge = null; if (!c) return; c.abort(); if (c.def.kind === 'mode') { this.app.showRun(null); this.app.placeCar(); } }
     leave() { this.abort(); this.close(); this.app.resetCar(); }
+    // Завершить заезд из паузы: в итог идут только закрытые очки.
+    quit() { const c = this.challenge; this.close(); c.end('quit', .2); }
 
     // ---------- экраны ----------
     open(view) {
@@ -182,7 +196,7 @@
     }
     close() {
       if (this.garage.active) this.garage.close();
-      if (this.challenge && this.challenge.state === 'done') this.challenge = null;
+      if (this.challenge && this.challenge.state === 'done') this.abort();
       this.view = null; this.sheet.hidden = true; this.sheet.replaceChildren(); this.app.input.reset();
     }
     // Из гаража — туда, откуда пришли: после финиша к последнему испытанию, иначе на полигон.
@@ -197,7 +211,8 @@
     render() {
       const card = h('div', 'card');
       const head = h('div', 'chead');
-      const title = { list: 'Испытания', result: 'Финиш', pause: 'Пауза', mode: 'ARC 02' }[this.view];
+      const over = this.view === 'result' && this.challenge.run.reason;
+      const title = over ? ENDING[over] : { list: 'Испытания', result: 'Финиш', pause: 'Пауза', mode: 'ARC 02', nogl: 'Нет 3D' }[this.view];
       head.append(h('b', null, title));
       if (this.view !== 'mode' && this.mode === 'career') head.append(h('span', 'bal', money(this.progress.balance)));
       if (this.view !== 'pause' && !(this.view === 'mode' && (!this.prog.career.data.mode || !this.engineId))) { const x = btn('btn', '✕', () => this.exit()); x.title = 'Закрыть'; head.append(x); }
@@ -221,6 +236,11 @@
       for (const d of DR.CHALLENGES) {
         const row = h('div', 'item'), txt = h('div', 'grow'), first = !P.data.cleared[d.id], last = id && P.lastResult(d.id, id);
         txt.append(h('b', null, d.title), h('small', null, d.goal));
+        if (d.kind === 'mode') {
+          const best = career ? P.modeRecord(d.id) : last ? last.score : null;
+          txt.append(h('small', null, (career ? 'Рекорд: ' : 'Прошлый заезд: ') + (best === null || best === undefined ? '—' : DR.fmtNum(best) + ' очков')));
+          row.append(txt, btn('act', id ? 'Старт' : 'В гараж', () => this.start(d.id))); row.dataset.id = d.id; card.append(row); continue;
+        }
         if (career) txt.append(h('small', null, 'Рекорд: ' + DR.fmtTime(id ? P.record(d.id, id) : null)), h('small', 'gold', 'Награда: ' + money(first ? d.reward.first : d.reward.repeat)));
         else txt.append(h('small', null, 'Прошлый заезд: ' + DR.fmtTime(last ? last.time : null)), h('small', null, 'Без денег и рекордов'));
         row.append(txt, btn('act', id ? 'Старт' : 'В гараж', () => this.start(d.id)));
@@ -230,14 +250,18 @@
     }
 
     _pause(card) {
+      const c = this.challenge, mode = c.def.kind === 'mode';
       card.append(btn('act', 'Продолжить', () => this.close()),
-        btn('act alt', 'Заново', () => this.start(this.challenge.def.id)),
+        btn('act alt', 'Заново', () => this.start(c.def.id)));
+      if (mode) { card.append(btn('act alt', 'Завершить заезд', () => this.quit())); if (c.series.base) card.append(h('p', 'sub', 'Незакрытая серия при выходе не засчитывается. В итог пойдёт ' + DR.fmtNum(c.series.banked) + '.')); }
+      card.append(
         btn('act alt', 'Выйти на полигон', () => this.leave()));
     }
 
     _result(card) {
       const r = this.result, run = this.challenge.run, def = this.challenge.def;
       const row = (a, b, cls) => { const e = h('div', 'kv'); e.append(h('span', null, a), h('b', cls, b)); card.append(e); };
+      if (def.kind === 'mode') return this._score(card, r, run, def, row);
       card.append(h('div', 'big', DR.fmtTime(run.time)));
       if (r.pb) card.append(h('div', 'badge', r.prevBest === null ? 'Первый результат' : 'Новый рекорд'));
       row('Скорость на финише', Math.round(run.speed) + ' км/ч');
@@ -256,6 +280,16 @@
       card.append(f);
     }
 
+    _score(card, r, run, def, row) {
+      card.append(h('div', 'big', DR.fmtNum(run.score)));
+      if (r.pb) card.append(h('div', 'badge', r.prevBest === null ? 'Первый рекорд' : 'Новый рекорд'));
+      row('Лучшая серия', DR.fmtNum(run.best)); row('Дистанция', DR.fmtDist(run.dist)); row('Время', Math.floor(run.time / 60) + ':' + String(Math.floor(run.time % 60)).padStart(2, '0'));
+      for (const [a, b] of run.extra || []) row(a, b);
+      if (r.sandbox) card.append(h('p', 'sub', 'Свободный заезд: рекорд карьеры не меняется.')); else if (!r.pb) row('Рекорд', r.best === null ? '—' : DR.fmtNum(r.best));
+      const f = h('div', 'two'); f.append(btn('act alt', 'В гараж', () => this.open('garage')), btn('act', 'Ещё раз', () => this.start(def.id))); card.append(f);
+    }
+    _nogl(card) { card.append(h('p', 'sub', 'Браузер не дал включить 3D-графику. Закрой лишние вкладки и попробуй ещё раз. Остальные заезды работают.'), btn('act alt', 'К испытаниям', () => this.open('list'))); }
+
     // Раз в кадр.
     update() {
       const c = this.challenge, on = this.running, set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
@@ -264,7 +298,9 @@
       const counting = on && c.state === 'countdown';
       if (this.count.hidden === counting) this.count.hidden = !counting;
       if (counting) set(this.count, String(Math.max(1, Math.ceil(c.t))));
-      if (on) {
+      const mode = on && c.def.kind === 'mode'; if (this.hud.classList.contains('pts') !== mode) { this.hud.classList.toggle('pts', mode); this.root.classList.toggle('arena', mode); }
+      if (mode) { set(this.hTime, DR.fmtNum(c.series.banked)); set(this.hInfo, c.info ? c.info() : DR.fmtDist(c.dist)); }
+      else if (on) {
         set(this.hTime, c.elapsed.toFixed(2));
         const left = Math.max(0, Math.round(this.app.world.car.y - c.def.finishY));
         set(this.hInfo, counting ? c.def.goal : c.state === 'armed' ? 'Вперёд! Время пойдёт с линии' : 'до финиша ' + left + ' м');

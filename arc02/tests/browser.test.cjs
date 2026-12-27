@@ -1,5 +1,5 @@
-// Игра целиком в Chromium касаниями: node tests/browser.test.cjs [career|garage|edge]
-// Без аргумента три сценария идут одновременно. SHOTS=папка — снимки экрана.
+// Игра целиком в Chromium касаниями: node tests/browser.test.cjs [career|garage|edge|traffic|wide]
+// Без аргумента все сценарии идут одновременно. SHOTS=папка — снимки экрана.
 // Трёхмерная сцена рисуется программно, поэтому частота кадров здесь ничего не говорит о телефоне.
 'use strict';
 const assert = require('node:assert/strict'), path = require('node:path');
@@ -142,9 +142,61 @@ async function edge(browser) {
   return { errors: all.flatMap(x => x.errors), ext: all.flatMap(x => x.ext) };
 }
 
+// «Трафик» касаниями: мультитач, пауза, сворачивание, счёт, авария, рекорд без повторной записи.
+// size — вертикальный или горизонтальный экран.
+const saved = { schema: 2, mode: 'career', balance: 50, active: 'v8', cleared: { straight300: true }, records: { straight300: { v8: 12.5 } }, last: {}, engines: { v8: { bought: true, owned: { intake: 1 }, installed: { intake: 1 }, gears: 6 } } };
+const seed = d => `if(!sessionStorage.t){sessionStorage.t=1;localStorage.setItem('drpoligon.progress.v1',JSON.stringify(${JSON.stringify(d)}));}`;
+async function traffic(browser, size = { width: 360, height: 800 }, tag = 't') {
+  const t = await open(browser, { init: seed(saved), size }), { page, get, tap, touch, shot } = t, W = size.width, H = size.height, L = [W * .2, H * .72, 1], R = [W * .8, H * .72, 2]; page.setDefaultTimeout(12000);
+  const run = () => page.evaluate(() => { const c = DRAPP.career.challenge, a = DRAPP, i = a.input.sample(); return c && { id: c.def.id, st: c.state, n: c.n, base: c.series.base, banked: c.series.banked, thr: i.throttle, turn: i.turn, over: c.over && c.over.reason, inst: a.world.car.pt.tune && c.run.build, road: !a.road.cv.hidden }; });
+  const key = () => page.evaluate(() => JSON.parse(localStorage.getItem('drpoligon.progress.v1')));
+  // мир без чужих машин: случайный поток не мешает проверке касаний
+  const empty = () => page.evaluate(() => { const c = DRAPP.career.challenge; c.empty = true; c.list.length = 0; });
+  await page.evaluate(() => { const c = DRAPP.career, F = c.free; F.controls = 'zones'; c.apply(); c.save(); });
+  await button(t, 'Испытания'); await t.fits('список'); assert.equal(await page.locator('.item').count() >= 2, true); await page.locator('.item[data-id=traffic] .act').tap();
+  let r = await run(); assert.equal(r.id, 'traffic'); assert.equal(r.st, 'running'); assert(r.road); assert.match(r.inst, /Впуск|впуск|Этап|Сток|\S/); await empty();
+
+  // касания: обе половины, отпустить одну, отпустить обе, вторая рука во время поворота
+  await touch('touchStart', L, R); r = await run(); assert.equal(r.thr, 1); assert.equal(r.turn, 0); await touch('touchEnd', L); r = await run(); assert.equal(r.turn, 1, 'остался правый палец'); assert.equal(r.thr, 1);
+  await touch('touchStart', L, R); assert.equal((await run()).turn, 0); await touch('touchEnd', R); assert.equal((await run()).turn, -1, 'остался левый палец'); await touch('touchEnd'); r = await run(); assert.equal(r.thr, 0);
+  // мотор звучит во время заезда
+  await page.evaluate(() => { const a = DRAPP.audio, n = window.AN = a.ctx.createAnalyser(); n.fftSize = 8192; a.master.connect(n); window.rms = () => { const d = new Float32Array(8192); n.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length); }; });
+  await touch('touchStart', L, R); await page.waitForTimeout(700); assert(await page.evaluate(() => rms()) > .01, 'мотор молчит');
+
+  // сворачивание: газ сброшен, время и серия стоят
+  await page.evaluate(() => { const c = DRAPP.career.challenge; c.series = new DR.Series(); c.series.add(c.n, 300, 'Обгон'); for (const v of [true, false]) { Object.defineProperty(document, 'hidden', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); } });
+  const a = await run(); await page.waitForTimeout(3300); const b = await run(); assert.equal((await get()).view, 'pause'); assert.equal(a.n, b.n); assert.equal(b.base, 300, 'пауза не закрывает серию'); assert.equal(b.thr, 0); await t.fits('пауза'); await shot(tag + '1-pause'); await touch('touchEnd');
+  await tap('Продолжить'); assert.equal((await run()).thr, 0, 'газ не залип'); await shot(tag + '2-serie');
+  await page.waitForFunction(() => DRAPP.career.challenge.series.banked === 300, null, { timeout: 20000 });
+  assert.equal((await key()).records.traffic, undefined, 'до конца заезда рекорда нет');
+
+  // тяжёлая авария → итог, рекорд один раз, деньги те же
+  const crash = () => page.evaluate(() => { const c = DRAPP.career.challenge, car = c.car; c.series.add(c.n, 200, 'Обгон'); car.vy = -45; car.vx = 0; car.h = -Math.PI / 2; c.put({ type: 'suv', v: 5, x: car.x, ahead: 9 }).hold = true; });
+  await crash(); await page.waitForFunction(() => DRAPP.career.challenge.over); await page.waitForTimeout(250); await shot(tag + '3-crash');
+  await page.waitForFunction(() => DRAPP.career.view === 'result' && DRAPP.career.paused, null, { timeout: 30000 }); await t.fits('итог'); await shot(tag + '4-result');
+  let d = await key(); assert.equal(d.records.traffic.v8, 500); assert.equal(d.balance, 50); assert.equal(d.records.straight300.v8, 12.5); assert.match(await page.locator('.card').innerText(), /Разбился[\s\S]*500[\s\S]*Лучшая серия[\s\S]*300[\s\S]*Дистанция/);
+  await page.waitForTimeout(400); assert.equal((await key()).records.traffic.v8, 500);
+
+  // «Ещё раз» — чистый счёт; «Заново» с табло не пишет рекорд; выход из паузы сохраняет только закрытые очки
+  await tap('Ещё раз'); r = await run(); assert.equal(r.banked + r.base, 0); assert.equal(r.st, 'running'); await empty();
+  await page.evaluate(() => { const s = DRAPP.career.challenge.series; s.banked = 9000; }); await page.locator('.chal .btn[title=Заново]').tap(); r = await run(); assert.equal(r.banked, 0); assert.equal((await key()).records.traffic.v8, 500); await empty();
+  await page.locator('.chal .btn[title=Пауза]').tap(); await page.evaluate(() => { const c = DRAPP.career.challenge; c.series.banked = 700; c.series.add(c.n, 5000, 'Обгон'); }); await tap('Завершить заезд'); await page.waitForFunction(() => DRAPP.career.view === 'result' && DRAPP.career.paused, null, { timeout: 30000 });
+  d = await key(); assert.equal(d.records.traffic.v8, 700, 'незакрытая серия не засчитана'); assert.equal(d.balance, 50);
+
+  // выход: полигон, никаких следов режима; испытание 300 м запускается
+  await button2(t, 'Закрыть'); let w = await page.evaluate(() => ({ arena: !!DRAPP.world.arena, road: DRAPP.road.cv.hidden, x: DRAPP.world.car.x, ev: DRAPP.world.events.filter(e => e.type === 'afterfire').length, cls: DRAPP.career.root.className })); assert.deepEqual([w.arena, w.road, w.ev], [false, true, 0]);
+  await button(t, 'Испытания'); await page.locator('.item .act').first().tap(); assert.equal((await get()).st, 'countdown'); await button(t, 'Сброс позиции');
+
+  // джойстик поверх шоссе и полная остановка газа при отпускании
+  await page.evaluate(() => { const c = DRAPP.career; c.free.controls = 'joy'; c.apply(); DRAPP.settingsChanged('controls'); }); await button(t, 'Испытания'); await page.locator('.item[data-id=traffic] .act').tap(); await empty();
+  await touch('touchStart', [W * .5, H * .7, 1]); await touch('touchMove', [W * .5 + 20, H * .7 - 70, 1]); await page.waitForTimeout(200); r = await run(); assert(r.thr > .8); assert(await page.locator('.stick').isVisible()); await shot(tag + '5-stick'); await touch('touchEnd'); assert.equal((await run()).thr, 0); await page.waitForTimeout(150); assert.equal(await page.locator('.stick').isVisible(), false);
+  return t;
+}
+const button2 = (t, title) => t.page.locator(`.sheet .btn[title="${title}"]`).tap();
+const wide = browser => traffic(browser, { width: 800, height: 360 }, 'w');
 
 (async () => {
-  const all = { career, garage, edge }, names = process.argv[2] ? [process.argv[2]] : Object.keys(all);
+  const all = { career, garage, edge, traffic: b => traffic(b), wide }, names = process.argv[2] ? [process.argv[2]] : Object.keys(all);
   const res = await Promise.allSettled(names.map(async n => {
     const t0 = Date.now(), browser = await chromium.launch({ args: ARGS });
     try { const r = await all[n](browser); assert.deepEqual(r.errors, []); assert.deepEqual(r.ext, []); console.log(n, 'пройден,', ((Date.now() - t0) / 1000).toFixed(0), 'с'); } finally { await browser.close(); }

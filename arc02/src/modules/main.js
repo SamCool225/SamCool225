@@ -47,7 +47,7 @@
     app.render = new DR.Renderer(canvas, app.world, cfg);
     app.stats = { fps: 60, steps: 0, audio: 'ожидает касания', frames: 0 };
 
-    let saveTimer = 0;
+    let saveTimer = 0, last = 0, fpsT = 0, fpsN = 0;
     app.settingsChanged = (key) => {
       if (app.career) app.career.settingsChanged(key); // первым: собирает итоговую настройку машины
       if(key==='controls'||key==='*'){
@@ -84,7 +84,15 @@
       Object.assign(app.render.cam,{x:app.world.car.x,y:app.world.car.y,init:false,surge:0,lastSpeed:0}); };
     // ручной сброс позиции прерывает испытание
     app.resetCar = () => { app.career.abort(); app.placeCar(); };
+    app.road = new DR.HighwayView(app);
+    // Включить картинку заезда. null — вернуться к полигону. false — 3D на устройстве недоступно.
+    app.showRun = run => {
+      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0;
+      if (!road) { app.road.close(); app.run = run; return true; }
+      if (!app.road.open(run)) return false; app.run = run; return true;
+    };
     app.ui = new DR.UI(document.getElementById('ui'), app);
+    app.hud = new DR.RunHud(document.getElementById('ui'), app);
     app.career = new DR.Career(document.getElementById('ui'), app, linked);
     app.ui._refreshControls(); app.ui.showCareer(app.career.mode === 'career');
 
@@ -94,7 +102,7 @@
       if (app.audio.ready) app.stats.audio = app.audio.bank.source === 'embedded' ? DR.motorAudio(cfg) : 'временный банк';
     };
 
-    const onResize = () => { app.render.resize(); app.input.reset(); if (app.career.garage.active) { app.career.garage.gas(0); app.career.garage.layout(); } };
+    const onResize = () => { app.render.resize(); app.road.resize(); app.input.reset(); if (app.career.garage.active) { app.career.garage.gas(0); app.career.garage.layout(); } };
     G.addEventListener('resize', onResize);
     G.addEventListener('orientationchange', onResize);
     document.addEventListener('visibilitychange', () => {
@@ -113,7 +121,7 @@
     });
 
     const clock = new DR.Clock();
-    let last = performance.now(), fpsT = 0, fpsN = 0;
+    last = performance.now();
     function frame(now) {
       const tStart = performance.now();
       let dt = (now - last) / 1000; last = now;
@@ -132,7 +140,7 @@
       fpsT += elapsed; fpsN++;
       if (fpsT >= .5) {
         app.stats.fps = fpsN / fpsT;
-        app.render.tune(app.stats.fps, fpsT);
+        (app.onRoad ? app.road : app.render).tune(app.stats.fps, fpsT);
         fpsT = 0; fpsN = 0;
       }
 
@@ -141,10 +149,12 @@
       app.audio.update(app.world, ev);
       ev.length = 0;
 
-      app.render.update(dt, clock.alpha);
+      const onRoad = app.onRoad = !!app.run && app.run.def.view === 'road';
+      if (!onRoad) app.render.update(dt, clock.alpha);
       const I = app.input;
       const joy = I.joyActive ? { cx: I.cx, cy: I.cy, px: I.px, py: I.py, R: cfg.joyRadius, dead: cfg.joyDead, thr: inp.throttle } : null;
-      app.render.draw(clock.alpha, { joy });
+      if (onRoad) app.road.frame(app.career.paused ? 0 : dt, clock.alpha); else app.render.draw(clock.alpha, { joy });
+      app.hud.update(app.career.view === 'result' ? null : app.run, joy);
       app.ui.update(dt, app.world, app.stats);
       app.career.update();
       app.stats.frames++;

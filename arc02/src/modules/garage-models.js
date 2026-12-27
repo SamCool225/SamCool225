@@ -286,5 +286,5 @@
     return g;
   }
 
-  DR.Garage3DKit = { T, materials, canvasTex, V, add, rbox, cyl, hex, pipe, lathe, disc, bake, buildCar, rnd, PI, TAU };
+  DR.Garage3DKit = { T, materials, canvasTex, V, add, rbox, cyl, hex, pipe, lathe, disc, bake, buildCar, wheel, rnd, PI, TAU };
 })(typeof window !== 'undefined' ? window : globalThis);

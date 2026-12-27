@@ -141,4 +141,9 @@ test('пауза на 2,99 с: таймер стоит, после возвра�
   const r = yard([]), c = new DR.Clock(), step = () => r.go(1); c.advance(H, step); stake(r); for (let i = 0; i < 359; i++) c.advance(H, step); assert.equal(r.series.banked, 0); c.advance(H * .6, step);
   c.reset(); for (let i = 0; i < 5; i++) c.advance(H * .1, step); assert.equal(r.series.banked, 0, 'накопленный интервал обнулён'); c.advance(H * .5, step); assert.equal(r.series.banked, 3600);
 });
+test('выход сбрасывает незакрытую серию, задержание отдаёт базу, авария главнее', () => {
+  const q = yard([]); stake(q); q.end('quit', .2); q.go(400); assert.equal(q.series.banked, 0); assert.equal(q.series.base, 0);
+  const a = yard([]); stake(a); const base = a.series.base; a.end('arrest'); assert.equal(a.series.banked, base); a.go(400); assert.equal(a.series.banked, base);
+  const w = yard([]); w.end('wreck'); assert.equal(w.end('arrest'), false); assert.equal(w.over.reason, 'wreck');
+});
 console.log(n, 'проверок счётчика и столкновений пройдено');

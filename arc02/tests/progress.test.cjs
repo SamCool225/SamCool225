@@ -120,6 +120,16 @@ for (const id of IDS) {
   assert.equal(new DR.Progress(st, true).level('v12', 'twin'), 2); assert.equal(new DR.Progress(st).balance, 1000);
 }
 
+// --- режимы: свой рекорд очков, без кредитов, одна выплата за заезд ---
+{
+  const st = memory(), P = new DR.Progress(st), run = (score, engine = 'v8') => ({ ch: 'traffic', engine, build: 'Сток', score, dist: 900, best: 400, time: 60, paid: false });
+  const a = run(700), r = P.finish(a); assert(r.pb && r.prevBest === null); assert.equal(r.best, 700); assert.equal(r.reward, 0); assert.equal(P.finish(a), null, 'второй раз не засчитан');
+  let q = P.finish(run(500, 'camaro')); assert(!q.pb); assert.equal(q.best, 700); q = P.finish(run(900, 'camaro')); assert(q.pb); assert.equal(q.prevBest, 700);
+  assert(!P.finish(run(0)).pb, 'ноль очков — не рекорд');
+  const L = new DR.Progress(st); assert.equal(L.modeRecord('traffic'), 900); assert.equal(L.modeRecord('chase'), null); assert.equal(L.balance, 1000, 'очки не превращаются в деньги'); assert.equal(L.record('straight300', 'v8'), null);
+  const F = new DR.Progress(st, true), f = F.finish(run(5000)); assert(f.sandbox && !f.pb); assert.equal(F.modeRecord('traffic'), null); assert.equal(F.lastResult('traffic', 'v8').score, 5000); assert.equal(new DR.Progress(st).modeRecord('traffic'), 900);
+}
+
 // --- линия: быстрый проезд, обратное направление, мимо полосы ---
 {
   const def = DR.CHALLENGES[0], w = { time: 0, car: {} };

@@ -10,6 +10,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2a1f; col
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
+canvas.road { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; } canvas.road[hidden] { display: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 
@@ -108,6 +109,15 @@ canvas#game { position: fixed; inset: 0; display: block; touch-action: none; }
 .part { padding: 12px; border-radius: 12px; background: #20272f; display: flex; flex-direction: column; gap: 10px; } .ptop { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; } .ptop i { grid-row: span 2; font-size: 26px; font-style: normal; color: #ffd640; }
 .levels { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; } .lv { min-height: 52px; border: 2px solid transparent; border-radius: 10px; background: #2b333d; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-family: inherit; } .lv.on { border-color: #3fe0c5; }
 @media (max-height: 480px) { .card { width: min(100%, 640px); } .big { font-size: 32px; } .count { font-size: 80px; } }
+/* режимы */
+.serie { position: absolute; left: 50%; top: calc(134px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(76vw, 330px); text-align: center; pointer-events: none !important; text-shadow: 0 2px 10px rgba(0,0,0,.75), 0 0 2px #000; }
+.serie[hidden], .stick[hidden] { display: none; }
+.sm { display: flex; justify-content: center; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; line-height: 1; } .sm b { font-size: 46px; font-weight: 850; } .sm i { font: 800 30px system-ui,sans-serif; color: #ffd640; }
+.sbar { height: 6px; margin: 8px auto 0; width: 78%; border-radius: 3px; background: rgba(8,10,14,.5); overflow: hidden; } .sbar i { display: block; height: 100%; background: #ffd640; transform-origin: left; }
+.serie p { margin: 8px 0 0; min-height: 22px; font-size: 17px; font-weight: 700; } .serie p.ok { color: #3fe0c5; } .serie p.bad { color: #ff9a7a; }
+.stick { position: absolute; left: 0; top: 0; border-radius: 50%; box-sizing: border-box; border: 2px solid rgba(255,255,255,.4); background: rgba(10,14,18,.22); pointer-events: none !important; } .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(255,214,64,.85); }
+.chal.pts b { min-width: 0; } .arena .pad, .arena .btns .btn[title="Гараж"], .arena .btns .btn[title="Испытания"], .arena .btns .btn[title="Сброс позиции"] { display: none !important; }
+@media (max-height: 480px) { .serie { top: calc(8px + env(safe-area-inset-top)); left: 66%; width: 250px; } .sm b { font-size: 36px; } .sm i { font-size: 24px; } .serie p { font-size: 15px; margin-top: 5px; } }
 /* гараж */
 .mode { text-align: left; border: 2px solid #2b333d; border-radius: 14px; background: #20272f; color: #fff; padding: 14px; display: grid; gap: 5px; font-family: inherit; touch-action: manipulation; }
 .mode b { font-size: 20px; } .mode span { font-size: 14px; line-height: 1.35; } .mode i { font: 700 15px system-ui,sans-serif; color: #ffd640; margin-top: 4px; } .mode.main { border-color: #ffd640; }
@@ -6054,6 +6064,8 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     { id: 'straight300', title: 'Прямая 300 м', short: '300 м', goal: 'Проехать 300 м на время',
       x: -70, startY: 55, finishY: -245, halfWidth: 14, spawnY: 63, countdown: 3,
       reward: { first: 500, repeat: 200 } },
+    // kind: 'mode' — счёт серии вместо времени, без кредитов
+    { id: 'traffic', kind: 'mode', title: 'Трафик', short: 'Трафик', goal: 'Обгоняй впритирку, держи серию, не разбейся', view: 'road' },
   ];
   DR.challengeById = id => DR.CHALLENGES.find(c => c.id === id) || null;
 
@@ -6372,6 +6384,8 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     }
     // --- заезды ---
     record(ch, id) { const r = this.data.records[ch]; return r && Number.isFinite(r[id]) ? r[id] : null; }
+    // Лучший счёт режима среди всех моторов.
+    modeRecord(ch) { const v = Object.values(this.data.records[ch] || {}).filter(Number.isFinite); return v.length ? Math.max(...v) : null; }
     lastResult(ch, id) { const r = this.data.last[ch]; return r && r[id] ? r[id] : null; }
     // Зачесть финиш. Вызывается ровно один раз на заезд (run.paid защищает от повтора).
     finish(run) {
@@ -6379,6 +6393,15 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       run.paid = true;
       const def = DR.challengeById(run.ch), d = this.data, prev = this.lastResult(run.ch, run.engine);
       const res = { reward: 0, first: false, pb: false, prevBest: null, prev, best: null, balance: d.balance, sandbox: this.sandbox };
+      if (def.kind === 'mode') { // очки: один рекорд на режим, без кредитов
+        if (!this.sandbox) {
+          res.prevBest = this.modeRecord(run.ch); res.pb = run.score > (res.prevBest || 0);
+          if (res.pb) (d.records[run.ch] = d.records[run.ch] || {})[run.engine] = run.score;
+          res.best = this.modeRecord(run.ch);
+        }
+        (d.last[run.ch] = d.last[run.ch] || {})[run.engine] = { score: run.score, dist: run.dist, build: run.build };
+        this.save(); return res;
+      }
       if (!this.sandbox) {
         res.first = !d.cleared[run.ch];
         res.reward = res.first ? def.reward.first : def.reward.repeat;
@@ -6488,6 +6511,39 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       donutRadius: 14,      // …и ближе этого к началу, м — круги на месте, очков нет
       donutReset: 25,       // м, уход от начала, после которого отсчёт кругов начинается заново
     },
+    // --- трафик ---
+    traffic: {
+      lanes: [-5.4, -1.8, 1.8, 5.4], laneWidth: 3.6, // центры четырёх попутных полос, слева направо
+      rail: 10,                   // отбойник: расстояние от оси дороги
+      rebase: 500,                // м, после которых локальные координаты сдвигаются к нулю
+      start: { lane: 2, speed: 80 * KMH },
+      first: 220,                 // первая машина впереди: хватает на 5 с разгона
+      ahead: [430, 5, 560],       // где рождается поток: не ближе, секунд хода, не дальше
+      hidden: 400,                // ближе этого впереди машины не появляются никогда
+      behind: 130,                // и сзади: дальше машины убираются или догоняют медленного игрока
+      spacing: [44, 15], ramp: 120, // м на одну машину: в начале … через столько секунд
+      group: [[1, .5], [2, .34], [3, .16]], // сколько машин в группе и как часто
+      flow: [27, 24, 21.5, 19.5], spread: 2.2, // крейсерская скорость по полосам и разброс
+      driver: { accel: 1.6, brake: 3, hard: 7, time: 1.1, gap: 3.5, side: 5 }, // модель водителя: м/с², с, м
+      change: { blink: 1.3, time: 2.6, every: [3, 9], front: 12, back: 10, player: .8 }, // перестроение: с, м, с до игрока
+      lat: { accel: 10, speed: 8, margin: .25 }, // доступный игроку уход вбок для проверки коридора
+      steer: { max: 46, side: 12.5, straighten: .9, coast: .5, bend: 5.2, look: .1 }, // град., м/с вбок, доли выравнивания, упреждение изгиба, с
+      bends: { first: 500, straight: [220, 640], length: [280, 560], radius: [480, 1300] },
+      pass: { points: 100, rel: 10 * KMH, speed: 55 * KMH },
+      near: { gap: .8, points: 100, hair: .3, hairPoints: 250, clear: .5 },
+      chain: { steps: 180, bonus: 50, max: 250 },
+      // камера: м за задним бампером на старте и в разгоне, высота, точка взгляда, угол обзора по вертикали.
+      // wide — наименьший угол по горизонтали для вертикального экрана, иначе соседние полосы не видны.
+      cam: { back: [5.5, 7], height: 2, look: 16, fov: [60, 72], wide: [50, 62], full: 62, follow: .3, drop: .06 },
+      // длина, ширина, высота, масса, полосы, частота
+      types: {
+        sedan: { l: 4.5, w: 1.8, h: 1.42, mass: 1400, lanes: [0, 1, 2, 3], share: .34 },
+        hatch: { l: 4.0, w: 1.74, h: 1.5, mass: 1150, lanes: [0, 1, 2, 3], share: .2 },
+        suv: { l: 4.7, w: 1.92, h: 1.76, mass: 2050, lanes: [0, 1, 2, 3], share: .18 },
+        van: { l: 5.7, w: 2.04, h: 2.45, mass: 2700, lanes: [1, 2, 3], share: .14, slow: 1 },
+        truck: { l: 10.6, w: 2.48, h: 3.6, mass: 14000, lanes: [2, 3], share: .14, slow: 2.4 },
+      },
+    },
   };
 
   // Генератор случайных чисел с зерном: одинаковое зерно даёт одинаковый заезд.
@@ -6528,6 +6584,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     }
     begin(step) { return this.open && step - this.last >= C.hold ? this._close(this.quarters, 'full', step) : 0; }
     hit(step) { this.hitStep = step; return this._close(4, 'base', step); }
+    drop() { this._clear(); }               // выход из заезда: незакрытая серия пропадает
     add(step, points, text, { count = true } = {}) {
       if (step === this.hitStep || !(points > 0)) return false;
       this.base += points; this.last = step;
@@ -6732,6 +6789,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     end(reason, delay = .5) {
       if (this.over) return false;
       this.over = { reason, delay, step: this.n }; this._driftOff();
+      if (reason === 'quit') this.series.drop(); else if (reason === 'arrest') this.series.hit(this.n);
       return true;
     }
 
@@ -6803,6 +6861,207 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       if (!d.on) { d.on = true; d.total = 0; }
       d.next = d.steps + D.tick; const count = n - d.counted >= D.countEvery || !this.series.count;
       if (this.series.add(n, D.points, 'Дрифт', { count })) { d.total += D.points; this.series.note.points = d.total; if (count) d.counted = n; }
+    }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- traffic.js ----
+// «Трафик»: бесконечное шоссе. Дорога в расчёте прямая: x — поперёк (вправо), вперёд — к меньшим y.
+// Изгиб учитывается поворотом курса машины навстречу дороге, рисует его highway-view.js.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {}), C = DR.MODES.traffic, { clamp, wrap, lerp, deg } = DR.util;
+  const UP = -Math.PI / 2, smooth = t => t * t * (3 - 2 * t), LANES = C.lanes, S0 = C.change.player + C.change.blink;
+
+  // Сколько машина успевает сместиться вбок за t секунд, начав и закончив без боковой скорости.
+  const shift = t => { const { accel: a, speed: v } = C.lat; return t < 2 * v / a ? a * t * t / 4 : v * (t - v / a); };
+  // Есть ли проход между машинами на скорости me.v. Считаем в координатах пути игрока: каждая
+  // машина занимает отрезок пути и полосу по ширине, множество достижимых x сужается от ряда к ряду.
+  DR.corridor = (list, me) => {
+    const half = C.rail - .92 - C.lat.margin, boxes = [], cuts = new Set([0]);
+    for (const q of list) {
+      const v = -q.vy; if (me.v < v + .5) continue;
+      const k = me.v / (me.v - v), d = me.y - q.y, l = q.hl + 2.3, a = (d - l) * k, b = (d + l) * k; if (b <= 0) continue;
+      const w = q.hw + .92 + C.lat.margin, tx = q.tx === undefined ? q.x : q.tx; boxes.push({ a: Math.max(0, a), b, lo: Math.min(q.x, tx) - w, hi: Math.max(q.x, tx) + w, q }); cuts.add(Math.max(0, a)); cuts.add(b);
+    }
+    const D = [...cuts].sort((a, b) => a - b); let reach = [[clamp(me.x, -half, half), clamp(me.x, -half, half)]];
+    for (let i = 0; i < D.length - 1; i++) {
+      const mid = (D[i] + D[i + 1]) / 2, on = boxes.filter(b => b.a < mid && b.b > mid).sort((a, b) => a.lo - b.lo), s = shift((D[i + 1] - D[i]) / me.v), next = []; let x = -half;
+      const free = (lo, hi) => { if (hi - lo < .05) return; for (const r of reach) { const a = Math.max(lo, r[0]), b = Math.min(hi, r[1]); if (a <= b) next.push([Math.max(lo, a - s), Math.min(hi, b + s)]); } };
+      for (const b of on) { free(x, Math.min(half, b.lo)); x = Math.max(x, b.hi); } free(x, half);
+      // уже стоящий вплотную сбоку игрок не считается запертым
+      if (!next.length) { if (i === 0) { next.push([reach[0][0] - .4, reach[0][1] + .4]); } else return { ok: false, at: D[i], block: on.map(b => b.q) }; }
+      reach = next;
+    }
+    return { ok: true, at: Infinity, block: [] };
+  };
+
+  DR.TrafficRun = class extends DR.ModeRun {
+    constructor(world, def, opts = {}) {
+      super(world, def, opts); this.empty = !!opts.empty; this.list = []; this.nextId = 10; this.base = 0; this.frontier = 0;
+      this.stats = { passes: 0, near: 0, hair: 0, chain: 0, drift: 0 }; this.chain = { links: 0, step: -1e9, epoch: -1 };
+      this.bendRng = DR.rng(this.seed ^ 0x51ab3f); this.bends = [{ a: 0, b: C.bends.first, k: 0 }]; this.spawnX = LANES[C.start.lane];
+      this.rails = [-1, 1].map(s => ({ id: s < 0 ? 1 : 2, kind: 'rail', x: s * (C.rail + .5), y: 0, h: UP, hl: 300, hw: .5, vx: 0, vy: 0, r: 0, mass: Infinity }));
+    }
+    attach() {
+      super.attach({ x: this.spawnX, y: 0, h: UP }); const c = this.car, v = C.start.speed; c.vy = -v; c.u = c.speed = v;
+      c.pt._pickGear(v, this.cfg); c.pt.rpm = clamp(v / this.cfg.wheelRadius * c.pt.ratio(this.cfg) * 30 / Math.PI, this.cfg.idleRpm, this.cfg.redlineRpm);
+      if (!this.empty) { this.frontier = C.first; let guard = 0; while (this.frontier < C.ahead[0] && guard++ < 40) this._group(this.frontier + 5); }
+    }
+
+    // ---------- дорога ----------
+    get travelled() { return this.base - this.car.y; }
+    curve(s) { // кривизна дороги, 1/м, плюс — вправо
+      const B = C.bends, R = this.bendRng; let e = this.bends[this.bends.length - 1];
+      while (e.b < s + 50) { const b = e.k ? { a: e.b, b: e.b + R.range(...B.straight), k: 0 } : { a: e.b, b: e.b + R.range(...B.length), k: (R() < .5 ? -1 : 1) / R.range(...B.radius) }; this.bends.push(b); e = b; }
+      while (this.bends.length > 2 && this.bends[1].b < this.travelled - 400) this.bends.shift();
+      for (const b of this.bends) if (s >= b.a && s < b.b) { if (!b.k) return 0; const u = (s - b.a) / (b.b - b.a); return b.k * smooth(clamp(Math.min(u, 1 - u) / .35, 0, 1)); }
+      return 0;
+    }
+    aim(inp) {
+      const c = this.car, v = c.speed, S = C.steer, now = v > 1 ? Math.atan2(c.vx, -c.vy) : wrap(c.h - UP);
+      const lim = Math.min(deg(S.max), Math.asin(Math.min(1, S.side / Math.max(v, 1)))); let to;
+      if (!inp.hasDir) to = now * (1 - S.coast);
+      else if (inp.turn !== undefined) to = inp.turn ? now + inp.turn * .86 : now * (1 - S.straighten);
+      else to = Math.atan2(inp.dirX, -inp.dirY);
+      to = clamp(to, -lim, lim) + this.curve(this.travelled + v * S.look) * v / S.bend;
+      return Object.assign(inp, { hasDir: true, turn: undefined, throttle: inp.hasDir ? inp.throttle : 0, dirX: Math.sin(to), dirY: -Math.cos(to) });
+    }
+    progress() { return -this.car.vy / Math.max(this.car.speed, 1e-3); }
+    travel() { return Math.max(0, this.car.py - this.car.y); }
+
+    // ---------- поток ----------
+    put({ type = 'sedan', x, lane, v = 22, ahead = 0 }) {
+      const t = C.types[type], q = { id: this.nextId++, kind: 'car', type, tint: this.rng(), x: x === undefined ? LANES[lane] : x, y: this.car.y - ahead, h: UP, hl: t.l / 2, hw: t.w / 2, vx: 0, vy: -v, r: 0, mass: t.mass, want: v, lane: lane === undefined ? 1 : lane,
+        yaw: 0, blink: 0, blinked: 0, change: null, think: this.rng.range(.5, 5), free: 0, urge: 0, brake: false, seen: false, paid: false, nearPaid: false, dirty: false, gap: Infinity, fast: 0, slow: 0 };
+      q.tx = q.x; q.px = q.x; q.py = q.y; this.list.push(q); return q;
+    }
+    get reach() { const v = this.car.speed; return clamp(v * C.ahead[1], C.ahead[0], C.ahead[2]); }
+    _type(lane) { const e = Object.entries(C.types).filter(([, t]) => t.lanes.includes(lane)); let r = this.rng() * e.reduce((s, [, t]) => s + t.share, 0); for (const [k, t] of e) if ((r -= t.share) <= 0) return k; return e[0][0]; }
+    // Группа из 1–3 машин на расстоянии at. Ставим только если остаётся достижимый проход.
+    _group(at) {
+      const R = this.rng, space = lerp(C.spacing[0], C.spacing[1], clamp((this.elapsed - 5) / C.ramp, 0, 1)); let n = 1, p = R();
+      for (const [k, share] of C.group) { if (p < share) { n = k; break; } p -= share; }
+      this.frontier = at + space * n * R.range(.7, 1.35);
+      for (let tries = 0; tries < 6; tries++) {
+        const lanes = [0, 1, 2, 3], add = []; for (let i = 0; i < Math.max(1, n - (tries >> 1)); i++) { const lane = lanes.splice(Math.floor(R() * lanes.length), 1)[0], type = this._type(lane), t = C.types[type]; add.push({ type, lane, v: C.flow[lane] - (t.slow || 0) + R.range(-1, 1) * C.spread, ahead: at + (i ? R.range(0, 16) : 0) + t.l / 2 }); }
+        const from = this.list.length, y = this.car.y;
+        if (add.some(a => this.list.some(q => Math.abs(q.tx - LANES[a.lane]) < 2.6 && Math.abs(y - a.ahead - q.y) < q.hl + C.types[a.type].l / 2 + 9))) continue;
+        for (const a of add) this.put(a);
+        const v = Math.max(this.car.speed * 1.25, 62), me = { x: this.car.x, y, v };
+        if (DR.corridor(this.list, me).ok && DR.corridor(this.list, Object.assign({}, me, { v: 110 })).ok) return true;
+        this.list.length = from;
+      }
+      return false;
+    }
+    _spawn() {
+      const c = this.car, far = this.reach; let top = 0, back = 0;
+      for (const q of this.list) { const d = c.y - q.y; if (d > top) top = d; if (d < 0) back++; }
+      this.frontier -= (c.speed - 22) / 120;                        // граница потока сдвигается вместе с относительной скоростью
+      if (this.frontier < top) this.frontier = top + 12;
+      if (this.frontier <= far && this.elapsed > .5) this._group(Math.max(far, C.hidden + 6));
+      // медленного игрока поток догоняет сзади
+      if (this.n % 120 === 0 && c.speed < 26 && back < 3 && this.elapsed > 4) { const lane = Math.floor(this.rng() * 4), v = C.flow[lane] + 2; if (v > c.speed + 2 && !this.list.some(q => q.lane === lane && c.y - q.y < -C.behind + 40)) this.put({ type: this._type(lane), lane, v, ahead: -C.behind }); }
+      for (let i = this.list.length; i--;) { const d = c.y - this.list[i].y; if (d < -C.behind - 5 || d > far + 160) { this.touch.delete(this.list[i].id); this.list.splice(i, 1); } }
+    }
+    // Ближайшая помеха впереди в полосе шириной w вокруг x: { gap, v }
+    _leader(q, x) {
+      let gap = Infinity, v = 0; const c = this.car;
+      const see = (ox, oy, hl, hw, ov) => { const g = q.y - oy - q.hl - hl; if (q.y > oy && Math.abs(ox - x) < q.hw + hw + .35 && g < gap) { gap = g; v = ov; } };
+      for (const o of this.list) if (o !== q) { see(o.x, o.y, o.hl, o.hw, -o.vy); if (o.tx !== o.x) see(o.tx, o.y, o.hl, o.hw, -o.vy); }
+      see(c.x, c.y, 2.2, .92, -c.vy); return { gap, v };
+    }
+    // Свободна ли полоса lane для перестроения: свои по зазору, игрок по времени сближения.
+    _free(q, lane, lead = S0) {
+      const x = LANES[lane], S = C.change, c = this.car;
+      for (const o of this.list) { if (o === q || Math.abs(o.x - x) > 2.4 && Math.abs(o.tx - x) > 2.4) continue; const d = q.y - o.y, g = Math.abs(d) - q.hl - o.hl; if (d > 0 ? g < S.front + Math.max(0, o.vy - q.vy) * 2 : g < S.back + Math.max(0, q.vy - o.vy) * 3) return false; }
+      const d = c.y - q.y - q.hl - 2.2, close = q.vy - c.vy; // d > 0 — игрок сзади
+      if (d > -q.hl * 2 - 14 && (d < 14 || close > 0 && d / close < lead + S.time)) return false;
+      const tx = q.tx; q.tx = x; const ok = DR.corridor(this.list, { x: c.x, y: c.y, v: Math.max(c.speed * 1.2, 45) }).ok; q.tx = tx; return ok;
+    }
+    move(dt) {
+      const D = C.driver, S = C.change, c = this.car;
+      if (c.y < -C.rebase) { this.base += C.rebase; const k = C.rebase; c.y += k; c.py += k; this.drift.ay += k; for (const q of this.list) { q.y += k; q.py += k; } for (const p of this.debris.items) p.y += k; for (const p of this.sparks) p.y += k; }
+      else if (!this.over) { const a = -this.curve(this.travelled) * (c.py - c.y), cs = Math.cos(a), s = Math.sin(a), vx = c.vx; c.h = wrap(c.h + a); c.vx = vx * cs - c.vy * s; c.vy = vx * s + c.vy * cs; }
+      if (!this.empty) this._spawn();
+      for (const q of this.list) {
+        q.px = q.x; q.py = q.y;
+        if (!q.hold) {
+          let v = -q.vy; const lead = this._leader(q, q.x), next = q.tx !== q.x || q.blink ? this._leader(q, q.tx) : lead, l = next.gap < lead.gap ? next : lead, want = Math.max(5, q.want * (1 + q.urge));
+          const s = D.gap + v * D.time + Math.max(0, v * (v - l.v) / (2 * Math.sqrt(D.accel * D.brake)));
+          let a = D.accel * (1 - Math.pow(v / want, 4)) - (l.gap < 1e4 ? D.accel * (s / Math.max(l.gap, .5)) ** 2 : 0); a = clamp(a, -D.hard, D.accel * (q.urge > 0 ? 2.2 : 1)); q.brake = a < -1.2;
+          if (q.free <= 0) v = Math.max(0, v + a * dt); else v = Math.max(0, v - 3 * dt);
+          q.vy = -v;
+          // решение о перестроении: сначала поворотник, потом повторная проверка
+          if (!q.change && !q.blink && q.free <= 0 && (q.think -= dt) <= 0) {
+            q.think = this.rng.range(...S.every); const slow = l.gap < 45 && l.v < q.want - .8, T = C.types[q.type].lanes, opts = [q.lane - 1, q.lane + 1].filter(k => T.includes(k) && (slow || this.rng() < .5));
+            const to = opts.length ? this.rng.pick(opts) : -1; if (to >= 0 && this._free(q, to)) { q.blink = Math.sign(to - q.lane); q.blinked = 0; q.to = to; }
+          }
+          if (q.blink && !q.change && (q.blinked += dt) >= S.blink) { if (this._free(q, q.to, S.player)) q.change = { x0: q.tx, x1: LANES[q.to], t: 0 }; else { q.blink = 0; q.think = 2; } }
+          if (q.change) { const g = q.change; g.t += dt; q.tx = g.x1; q.goal = lerp(g.x0, g.x1, smooth(Math.min(1, g.t / S.time))); if (g.t >= S.time) { q.lane = q.to; q.want = lerp(q.want, C.flow[q.lane], .5); q.change = null; q.blink = 0; q.goal = undefined; } }
+          const goal = q.goal === undefined ? q.tx : q.goal, soft = q.free > 0 ? .15 : 1; q.vx += clamp((goal - q.x) * 14 - q.vx * 6.5, -D.side, D.side) * soft * dt;
+          if (q.free > 0) q.free -= dt; q.vx = clamp(q.vx, -9, 9);
+          q.yaw += q.r * dt; q.r *= Math.exp(-dt * 4); q.yaw *= Math.exp(-dt * (q.free > 0 ? .8 : 3)); q.yaw = clamp(q.yaw, -1.2, 1.2);
+          const lim = C.rail - q.hw - .1; if (Math.abs(q.x) > lim) { q.x = clamp(q.x, -lim, lim); q.vx *= -.2; }
+        }
+        q.x += q.vx * dt; q.y += q.vy * dt; q.h = UP + (q.hold ? 0 : q.yaw + clamp(Math.atan2(q.vx, Math.max(4, -q.vy)), -.4, .4));
+      }
+      this._bumps();
+      if (this.n % 30 === 0 && !this.over && !this.empty) this._relief();
+    }
+    // Машины, которых толкнули, не проходят сквозь соседей.
+    _bumps() {
+      for (const q of this.list) if (q.free > 0) for (const o of this.list) {
+        if (o === q || Math.abs(o.y - q.y) > o.hl + q.hl + 1) continue; const c = DR.contact.sweep(q, 0, 0, o); if (!c) continue;
+        const k = o.mass / (o.mass + q.mass), p = c.depth + .01; q.x += c.nx * p * k; q.y += c.ny * p * k; o.x -= c.nx * p * (1 - k); o.y -= c.ny * p * (1 - k);
+        const [x, y] = DR.contact.point(q, o, c.nx, c.ny); if (DR.contact.impulse(q, o, c.nx, c.ny, x, y)) o.free = Math.max(o.free, .6);
+      }
+    }
+    // Поток сам сложился в стену: крайняя машина ряда прибавляет, соседи отстают.
+    _relief() {
+      const c = this.car, r = DR.corridor(this.list, { x: c.x, y: c.y, v: Math.max(c.speed, 40) });
+      for (const q of this.list) q.urge *= .8;
+      if (r.ok || !r.block.length) return;
+      const row = r.block.slice().sort((a, b) => a.y - b.y); row.forEach((q, i) => { q.urge = i === 0 ? .3 : i === row.length - 1 ? -.3 : q.urge; });
+    }
+    obstacles() { const c = this.car, near = this.list.filter(q => Math.abs(q.y - c.y) < q.hl + 8); for (const r of this.rails) { r.y = Math.round(c.y / 100) * 100; near.push(r); } return near; }
+    onHit(o, hit) { if (o.kind !== 'car') return; o.dirty = true; o.free = clamp(hit.closing / 10, .5, 1.8); o.change = null; o.blink = 0; o.goal = undefined; o.urge = -.15; this.chain.links = 0; }
+
+    // ---------- очки ----------
+    rel(q) { const c = this.car, l = q.hl + 2.2 * Math.abs(Math.sin(c.h)) + .92 * Math.abs(Math.cos(c.h)), d = c.y - q.y; return d > l ? 'behind' : d < -l ? 'ahead' : 'over'; }
+    rules() { // отношение к каждой машине отслеживаем и на грязных шагах
+      const c = this.car, P = C.pass, N = C.near, done = this.done = [];
+      for (const q of this.list) {
+        const now = this.rel(q), was = q.rel, rel = q.vy - c.vy; q.rel = now;
+        if (now === 'behind') { q.seen = true; if (c.y - q.y > 12) { q.dirty = false; q.gap = Infinity; q.slow = 0; } continue; }
+        if (now === 'over') {
+          const g = DR.contact.gap(c, q); if (rel < P.rel || c.speed < P.speed) { if (g < N.gap + .4) q.slow++; } else if (g < q.gap) { q.gap = g; q.side = q.x > c.x ? 1 : -1; }
+          if (!q.nearPaid && !q.dirty && q.gap <= N.gap && g > q.gap + N.clear && q.slow < 60) done.push({ q, f: 0, gap: q.gap, near: true });
+        }
+        if (now === 'ahead' && was !== 'ahead' && was !== undefined) {
+          const l = q.hl + 2.2 * Math.abs(Math.sin(c.h)) + .92 * Math.abs(Math.cos(c.h)), d0 = c.py - q.py + l, d1 = c.y - q.y + l, f = clamp(d0 / ((d0 - d1) || 1), 0, 1), ok = rel >= P.rel && c.speed >= P.speed;
+          done.push({ q, f, gap: q.gap, rel, near: !q.nearPaid && !q.dirty && q.gap <= N.gap && q.slow < 60, pass: ok && q.seen && !q.paid && !q.dirty });
+          q.seen = false; q.gap = Infinity;
+        }
+      }
+      done.sort((a, b) => a.f - b.f);
+      for (const e of done) if (e.rel !== undefined) this.emit('pass', { id: e.q.id, kind: e.q.type, dist: Math.min(e.gap, DR.contact.gap(c, e.q)), rel: e.rel, side: e.q.x > c.x ? 1 : -1 });
+      if (this.clean === this.n) this._award(done);
+    }
+    maneuvers() { this.clean = this.n; const d = this.series.note && this.series.note.text === 'Дрифт' && this.series.note.step === this.n ? DR.MODES.drift.points : 0; this.stats.drift += d; }
+    _award(done) {
+      const N = C.near, S = this.series, ch = this.chain;
+      for (const e of done) {
+        const q = e.q; let sum = 0, text = '';
+        if (e.near) { q.nearPaid = true; const hair = e.gap <= N.hair; sum += hair ? N.hairPoints : N.points; text = hair ? 'На волоске' : 'Впритирку'; this.stats[hair ? 'hair' : 'near']++; }
+        if (e.pass) {
+          q.paid = true; sum += C.pass.points; this.stats.passes++;
+          ch.links = ch.epoch === S.epoch && this.n - ch.step <= C.chain.steps ? ch.links + 1 : 1; ch.step = this.n; ch.epoch = S.epoch;
+          const b = Math.min(C.chain.max, C.chain.bonus * (ch.links - 1)); sum += b; if (b) this.stats.chain++;
+          text = [text || 'Обгон', ch.links > 1 ? 'цепочка ' + ch.links : ''].filter(Boolean).join(' · ');
+        }
+        if (sum) S.add(this.n, sum, text);
+      }
     }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -7552,7 +7811,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
           `пробукс  ${car.slipVel.toFixed(1)} м/с\n` +
           `перепуск ${(b.wastegate * 100).toFixed(0)}%  ту ${b.pulseCount}\n` +
           `FPS      ${stats.fps.toFixed(0)}  кадр ${(1000/stats.fps).toFixed(1)} мс  JS ${(stats.cpuMs || 0).toFixed(1)} мс\n` +
-          `холст    ${this.app.render.cv.width}×${this.app.render.cv.height}  ${Math.round(this.app.render.dpr/this.app.render.baseDpr*100)}%\n` +
+          (this.app.onRoad ? this.app.road.debug : `холст    ${this.app.render.cv.width}×${this.app.render.cv.height}  ${Math.round(this.app.render.dpr/this.app.render.baseDpr*100)}%`) + '\n' +
           `вверх    ${pt.lastUpshiftRpm || '—'} об/мин  лимит ${cfg.limiterRpm}\n` +
           `звук     ${stats.audio}`;
       }
@@ -7851,7 +8110,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     return g;
   }
 
-  DR.Garage3DKit = { T, materials, canvasTex, V, add, rbox, cyl, hex, pipe, lathe, disc, bake, buildCar, rnd, PI, TAU };
+  DR.Garage3DKit = { T, materials, canvasTex, V, add, rbox, cyl, hex, pipe, lathe, disc, bake, buildCar, wheel, rnd, PI, TAU };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 // ---- garage-engine.js ----
@@ -8868,6 +9127,9 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (cls, text, fn) => { const b = h('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
   const money = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0кр';
+  // Заезды со счётом серии. Каждый знает свою карту и картинку: def.view.
+  const RUNS = () => ({ traffic: DR.TrafficRun, chase: DR.ChaseRun });
+  const ENDING = { wreck: 'Разбился', arrest: 'Задержан', quit: 'Заезд завершён', escape: 'Ушёл от погони' };
   // Настройки игрока, общие для обоих режимов: управление, звук, экран.
   const SHARED = Object.keys(DR.DEFAULTS).filter(k => /^(controls|handling|driftAngle|flick|steerSpeed|camPull|bovProfile|masterVol|engineVol|whistleVol|whistlePitch|airVol|flutterVol|bovVol|tireVol|whineVol|muted|scgTone|joyRadius|joyDead|gasPad|padThrottle|quality|autoResolution|camZoom|showDebug)$/.test(k));
   const PER_ENGINE = ['scg', 'gearVol'];                      // общие, но у каждого мотора свои
@@ -8997,7 +9259,10 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       const c = this.challenge;
       if (!c) return;
       if (c.state === 'done') { this.freezeT -= dt; return; }
-      if (c.step(this.app.world, dt) === 'finish') {
+      if (c.step(this.app.world, dt) === 'finish') this._finish(c);
+    }
+    _finish(c) {
+      {
         this.result = this.progress.finish(c.run);
         this.freezeT = 0.5;                // машина докатывается за карточкой результата
         this.app.input.reset();
@@ -9010,9 +9275,14 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       if (!eng) return this.open('garage');
       this.lastId = id; this.result = null; this.test = null;
       this.save();                         // мотор, выбранный по ссылке, должен пережить перезагрузку
-      this.close();
+      this.abort(); this.close();
       app.ui.toggleSettings(false);
       this.apply();
+      if (def.kind === 'mode') {
+        const run = new (RUNS()[id])(app.world, def, { engine: eng, build: this.progress.buildLabel(eng), seed: this.seed });
+        if (!app.showRun(run)) { app.placeCar(); return this.open('nogl'); }
+        app.placeCar(); run.attach(); this.challenge = run; app.ui.hideHint(); return;
+      }
       app.placeCar({ x: def.x, y: def.spawnY, h: -Math.PI / 2 });
       this.challenge = new DR.Challenge(def, eng, this.progress.buildLabel(eng));
       app.ui.hideHint();
@@ -9023,8 +9293,11 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       this.commit(); this.app.resetCar(); this.app.ui.hideHint();
       this.hDemo.textContent = 'Тест-драйв: ' + DR.motorTitle(id) + '. Без денег и рекордов.';
     }
-    abort() { if (this.challenge) this.challenge.abort(); this.challenge = null; }
+    // Заезд режима держит машину на своей карте: при выходе возвращаем её на полигон.
+    abort() { const c = this.challenge; this.challenge = null; if (!c) return; c.abort(); if (c.def.kind === 'mode') { this.app.showRun(null); this.app.placeCar(); } }
     leave() { this.abort(); this.close(); this.app.resetCar(); }
+    // Завершить заезд из паузы: в итог идут только закрытые очки.
+    quit() { const c = this.challenge; this.close(); c.end('quit', .2); }
 
     // ---------- экраны ----------
     open(view) {
@@ -9043,7 +9316,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     }
     close() {
       if (this.garage.active) this.garage.close();
-      if (this.challenge && this.challenge.state === 'done') this.challenge = null;
+      if (this.challenge && this.challenge.state === 'done') this.abort();
       this.view = null; this.sheet.hidden = true; this.sheet.replaceChildren(); this.app.input.reset();
     }
     // Из гаража — туда, откуда пришли: после финиша к последнему испытанию, иначе на полигон.
@@ -9058,7 +9331,8 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     render() {
       const card = h('div', 'card');
       const head = h('div', 'chead');
-      const title = { list: 'Испытания', result: 'Финиш', pause: 'Пауза', mode: 'ARC 02' }[this.view];
+      const over = this.view === 'result' && this.challenge.run.reason;
+      const title = over ? ENDING[over] : { list: 'Испытания', result: 'Финиш', pause: 'Пауза', mode: 'ARC 02', nogl: 'Нет 3D' }[this.view];
       head.append(h('b', null, title));
       if (this.view !== 'mode' && this.mode === 'career') head.append(h('span', 'bal', money(this.progress.balance)));
       if (this.view !== 'pause' && !(this.view === 'mode' && (!this.prog.career.data.mode || !this.engineId))) { const x = btn('btn', '✕', () => this.exit()); x.title = 'Закрыть'; head.append(x); }
@@ -9082,6 +9356,11 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       for (const d of DR.CHALLENGES) {
         const row = h('div', 'item'), txt = h('div', 'grow'), first = !P.data.cleared[d.id], last = id && P.lastResult(d.id, id);
         txt.append(h('b', null, d.title), h('small', null, d.goal));
+        if (d.kind === 'mode') {
+          const best = career ? P.modeRecord(d.id) : last ? last.score : null;
+          txt.append(h('small', null, (career ? 'Рекорд: ' : 'Прошлый заезд: ') + (best === null || best === undefined ? '—' : DR.fmtNum(best) + ' очков')));
+          row.append(txt, btn('act', id ? 'Старт' : 'В гараж', () => this.start(d.id))); row.dataset.id = d.id; card.append(row); continue;
+        }
         if (career) txt.append(h('small', null, 'Рекорд: ' + DR.fmtTime(id ? P.record(d.id, id) : null)), h('small', 'gold', 'Награда: ' + money(first ? d.reward.first : d.reward.repeat)));
         else txt.append(h('small', null, 'Прошлый заезд: ' + DR.fmtTime(last ? last.time : null)), h('small', null, 'Без денег и рекордов'));
         row.append(txt, btn('act', id ? 'Старт' : 'В гараж', () => this.start(d.id)));
@@ -9091,14 +9370,18 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     }
 
     _pause(card) {
+      const c = this.challenge, mode = c.def.kind === 'mode';
       card.append(btn('act', 'Продолжить', () => this.close()),
-        btn('act alt', 'Заново', () => this.start(this.challenge.def.id)),
+        btn('act alt', 'Заново', () => this.start(c.def.id)));
+      if (mode) { card.append(btn('act alt', 'Завершить заезд', () => this.quit())); if (c.series.base) card.append(h('p', 'sub', 'Незакрытая серия при выходе не засчитывается. В итог пойдёт ' + DR.fmtNum(c.series.banked) + '.')); }
+      card.append(
         btn('act alt', 'Выйти на полигон', () => this.leave()));
     }
 
     _result(card) {
       const r = this.result, run = this.challenge.run, def = this.challenge.def;
       const row = (a, b, cls) => { const e = h('div', 'kv'); e.append(h('span', null, a), h('b', cls, b)); card.append(e); };
+      if (def.kind === 'mode') return this._score(card, r, run, def, row);
       card.append(h('div', 'big', DR.fmtTime(run.time)));
       if (r.pb) card.append(h('div', 'badge', r.prevBest === null ? 'Первый результат' : 'Новый рекорд'));
       row('Скорость на финише', Math.round(run.speed) + ' км/ч');
@@ -9117,6 +9400,16 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       card.append(f);
     }
 
+    _score(card, r, run, def, row) {
+      card.append(h('div', 'big', DR.fmtNum(run.score)));
+      if (r.pb) card.append(h('div', 'badge', r.prevBest === null ? 'Первый рекорд' : 'Новый рекорд'));
+      row('Лучшая серия', DR.fmtNum(run.best)); row('Дистанция', DR.fmtDist(run.dist)); row('Время', Math.floor(run.time / 60) + ':' + String(Math.floor(run.time % 60)).padStart(2, '0'));
+      for (const [a, b] of run.extra || []) row(a, b);
+      if (r.sandbox) card.append(h('p', 'sub', 'Свободный заезд: рекорд карьеры не меняется.')); else if (!r.pb) row('Рекорд', r.best === null ? '—' : DR.fmtNum(r.best));
+      const f = h('div', 'two'); f.append(btn('act alt', 'В гараж', () => this.open('garage')), btn('act', 'Ещё раз', () => this.start(def.id))); card.append(f);
+    }
+    _nogl(card) { card.append(h('p', 'sub', 'Браузер не дал включить 3D-графику. Закрой лишние вкладки и попробуй ещё раз. Остальные заезды работают.'), btn('act alt', 'К испытаниям', () => this.open('list'))); }
+
     // Раз в кадр.
     update() {
       const c = this.challenge, on = this.running, set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
@@ -9125,7 +9418,9 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       const counting = on && c.state === 'countdown';
       if (this.count.hidden === counting) this.count.hidden = !counting;
       if (counting) set(this.count, String(Math.max(1, Math.ceil(c.t))));
-      if (on) {
+      const mode = on && c.def.kind === 'mode'; if (this.hud.classList.contains('pts') !== mode) { this.hud.classList.toggle('pts', mode); this.root.classList.toggle('arena', mode); }
+      if (mode) { set(this.hTime, DR.fmtNum(c.series.banked)); set(this.hInfo, c.info ? c.info() : DR.fmtDist(c.dist)); }
+      else if (on) {
         set(this.hTime, c.elapsed.toFixed(2));
         const left = Math.max(0, Math.round(this.app.world.car.y - c.def.finishY));
         set(this.hInfo, counting ? c.def.goal : c.state === 'armed' ? 'Вперёд! Время пойдёт с линии' : 'до финиша ' + left + ' м');
@@ -9136,6 +9431,288 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
   }
   Career.SHARED = SHARED.concat(PER_ENGINE);
   DR.Career = Career;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- highway-view.js ----
+// Картинка «Трафика»: шоссе в сумерках, камера сзади. Только читает заезд DR.TrafficRun.
+// Оси сцены: x — вправо, y — вверх, z — назад. Точка отсчёта всегда у машины игрока,
+// изгиб дороги накладывается при отрисовке: place(x, d) переводит «поперёк, вперёд» в сцену.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {}), K = DR.Garage3DKit, C = DR.MODES.traffic, { clamp, lerp, wrap } = DR.util;
+  if (!K) return;
+  const { T, V, add, rbox, cyl, bake, canvasTex, PI, TAU } = K, LEVELS = [1, .85, .72, .6];
+  const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+  const glow = (a, b) => canvasTex(64, 64, x => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, a); g.addColorStop(.3, b); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
+  const FOG = '#2a2c42', FAR = 600, STEP = 4, BACK = 6;
+  const PAINT = ['#d9dde3', '#1d2126', '#8d949c', '#23406e', '#8a1f1c', '#c9b48a', '#2f5a4c', '#e7e3d6', '#4b5563', '#b5541c'];
+
+  // ---------- машины потока ----------
+  // Боковой силуэт выдавливается на ширину, стёкла и огни — отдельные материалы.
+  function buildTraffic(type, M) {
+    const t = C.types[type], g = new T.Group(), L = t.l / 2, W = t.w, H = t.h, R = type === 'truck' ? .48 : type === 'van' ? .36 : .33;
+    const slab = (pts, w, mat, bevel = .05) => { const s = new T.Shape(); pts.forEach((p, i) => i ? s.lineTo(...p) : s.moveTo(...p)); s.closePath(); const e = new T.ExtrudeGeometry(s, { depth: w - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2 }); e.translate(0, 0, -(w - bevel * 2) / 2); return add(g, e, mat); };
+    const tyre = (x, y) => { for (const s of [1, -1]) { add(g, cyl(R, .24, 16), M.rubber, x, R, s * (W / 2 - .12), PI / 2); add(g, cyl(R * .58, .25, 10), M.rim, x, R, s * (W / 2 - .115), PI / 2); } };
+    const box = (l, h, w, m, x, y, z = 0) => add(g, rbox(l, h, w, .03), m, x, y, z);
+    if (type === 'truck') {
+      box(2.1, 2.45, W - .1, M.paint, L - 1.1, 1.85); box(.06, .85, W - .35, M.glass, L - .04, 2.45); box(.7, .7, W - .04, M.glass, L - .75, 2.45);
+      box(7.9, 2.65, W, M.box, -L + 4.05, 2.22); for (let i = 0; i < 9; i++) box(.05, 2.5, W + .03, M.seam, -L + .4 + i * .92, 2.22);
+      box(.05, 2.45, W - .16, M.seam, -L + .08, 2.2); box(.06, 2.3, .03, M.dark, -L + .05, 2.2); box(t.l - .5, .28, .9, M.dark, -.1, .72); box(.1, .13, W - .2, M.dark, -L + .1, .48);
+      for (const x of [L - 1.3, -L + 1.3, -L + 2.4]) tyre(x);
+      for (const s of [1, -1]) { box(.05, .14, .42, M.tail, -L + .02, .74, s * (W / 2 - .3)); box(.05, .06, .3, M.tail, -L + .02, 3.42, s * (W / 2 - .25)); }
+      box(.04, .1, W - .5, M.stripe, -L + .035, 1.02);
+    } else if (type === 'van') {
+      slab([[-L, .32], [L - .1, .32], [L, .8], [L - .55, 1.12], [L - 1.35, H - .12], [L - 1.7, H], [-L + .1, H], [-L, H - .2]], W, M.paint, .08);
+      box(.05, .62, W - .5, M.glass, -L - .01, 1.72); box(.05, .75, .04, M.seam, -L - .02, 1.2); slab([[L - 1.42, 1.25], [L - .62, 1.25], [L - 1.34, H - .28], [L - 1.6, H - .28]], W + .02, M.glass, .02);
+      { const w = add(g, rbox(.9, .05, W - .24, .02), M.glass, L - .94, 1.62, 0, 0, 0, -.98); w.scale.set(1.12, 1, 1); } box(.1, .22, W - .1, M.dark, -L, .42); tyre(L - 1.0); tyre(-L + 1.1);
+      for (const s of [1, -1]) box(.05, .5, .14, M.tail, -L - .015, 1.05, s * (W / 2 - .13));
+    } else {
+      const suv = type === 'suv', hatch = type === 'hatch', sill = suv ? .34 : .24, belt = suv ? 1.06 : .88, rear = hatch || suv ? -L + .28 : -L + 1.05, tail = hatch || suv ? -L + .1 : -L + .55;
+      slab([[-L, sill + .1], [-L + .15, sill], [L - .12, sill], [L, sill + .16], [L - .06, belt - .22], [L - 1.2, belt], [-L + .08, belt + .02], [-L, belt - .1]], W, M.paint, .07);
+      slab([[tail, belt - .04], [L - 1.22, belt - .04], [L - 1.95, H - .06], [L - 2.3, H], [rear + .25, H], [rear, H - .07]], W - .2, M.glass, .09);
+      slab([[rear + .06, H - .08], [L - 2.02, H - .08], [L - 2.3, H + .012], [rear + .28, H + .012]], W - .26, M.paint, .05);
+      for (const x of [rear + .02, (rear + L - 2) / 2]) { const p = box(.09, H - belt, W - .17, M.paint, x + .1, (H + belt) / 2 - .05); p.rotation.z = x < 0 && x === rear + .02 ? (hatch || suv ? -.12 : -.5) : 0; p.scale.z = 1.005; }
+      box(.12, .2, W - .1, M.dark, -L + .02, sill + .13); box(.12, .16, W - .1, M.dark, L - .03, sill + .12); box(.03, .1, .5, M.plate, -L - .045, sill + .32); tyre(L - .85); tyre(-L + .82);
+      for (const s of [1, -1]) box(.06, suv ? .3 : .13, suv ? .15 : .4, M.tail, -L - .02, belt - (suv ? .22 : .17), s * (W / 2 - (suv ? .12 : .25)));
+      if (!suv) box(.05, .03, W - .6, M.tail, -L - .02, belt - .15);
+    }
+    return bake(g);
+  }
+  // Далёкая машина: короб с огнями, без колёс и стёкол.
+  function buildFar(type, M) { const t = C.types[type], g = new T.Group(), b = t.h * (type === 'truck' || type === 'van' ? 1 : .62); add(g, rbox(t.l, b - .2, t.w, .06), type === 'truck' ? M.box : M.paint, 0, b / 2 + .1, 0); if (b < t.h) add(g, rbox(t.l * .45, t.h - b, t.w * .8, .06), M.glass, -t.l * .08, (t.h + b) / 2, 0); for (const s of [1, -1]) add(g, rbox(.06, .2, .4, .02), M.tail, -t.l / 2 - .02, b * .7, s * (t.w / 2 - .25)); return bake(g); }
+
+  class HighwayScene {
+    constructor(canvas, app) {
+      this.app = app; const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
+      const s = this.s = new T.Scene(); s.background = new T.Color(FOG); s.fog = new T.Fog(FOG, 90, 430); this.cam = new T.PerspectiveCamera(60, 1, .3, 900);
+      this.m4 = new T.Matrix4(); this.q4 = new T.Quaternion(); this.p3 = V(0, 0, 0); this.s3 = V(1, 1, 1); this.up = V(0, 1, 0); this.col = new T.Color();
+      this.N = Math.ceil(FAR / STEP) + BACK + 1; this.cx = new Float32Array(this.N); this.cz = new Float32Array(this.N); this.th = new Float32Array(this.N);
+      this._light(); this._road(); this._side(); this._fleet(); this._player(); this._fx();
+    }
+    _light() {
+      const e = new T.Scene(), B = (x, y, z, w, h, d, c, i) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(i) })); m.position.set(x, y, z); e.add(m); };
+      e.add(new T.Mesh(new T.BoxGeometry(40, 20, 40), new T.MeshBasicMaterial({ color: '#232a44', side: T.BackSide }))); B(0, 2, -18, 38, 5, .2, '#ff9a5a', 2.2); B(0, 9.5, 4, 36, .2, 18, '#5a74b8', 1.5); B(0, -8, 0, 38, .2, 38, '#15161b', 1); for (const x of [-8, 8]) B(x, 7, 0, .8, .2, 26, '#ffe2b0', 5);
+      const p = new T.PMREMGenerator(this.r); this.s.environment = p.fromScene(e, .04).texture; p.dispose();
+      const key = new T.DirectionalLight('#d5e0ff', 1.15); key.position.set(4, 9, 9); const sun = new T.DirectionalLight('#ff9d5c', 1.5); sun.position.set(-7, 4, -12); this.s.add(key, sun, new T.HemisphereLight('#8fa4d6', '#1b1c22', .8));
+      // небо: закат у горизонта, выше — синева
+      const sky = canvasTex(1024, 512, (x, w, h) => {
+        const g = x.createLinearGradient(0, 0, 0, h); for (const [k, c] of [[0, '#0b1026'], [.3, '#1b2450'], [.43, '#4a3f6e'], [.475, '#b0604f'], [.497, '#ef9a58'], [.503, FOG], [1, FOG]]) g.addColorStop(k, c); x.fillStyle = g; x.fillRect(0, 0, w, h);
+        for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(255,255,255,${.15 + hash(i) * .6})`; x.fillRect(hash(i + .3) * w, hash(i + .7) * h * .33, 1.3, 1.3); }
+        // всё, что пересекает край картинки, повторяем с другой стороны: на небе нет шва
+        for (let i = 0; i < 26; i++) for (const o of [-w, 0, w]) { const cx = hash(i + 9) * w + o, cy = h * (.36 + hash(i + 5) * .11), l = 60 + hash(i + 3) * 190; const q = x.createLinearGradient(0, cy - 5, 0, cy + 6); q.addColorStop(0, 'rgba(60,52,96,0)'); q.addColorStop(.5, 'rgba(74,58,100,.55)'); q.addColorStop(1, 'rgba(255,150,96,.28)'); x.fillStyle = q; x.beginPath(); x.ellipse(cx, cy, l, 3 + hash(i) * 5, 0, 0, TAU); x.fill(); }
+        // далёкий город силуэтом
+        for (let i = 0, px = 0; px < w; i++) { const bw = 7 + hash(i + 40) * 20, bh = 5 + hash(i + 70) ** 2 * 34; x.fillStyle = '#25273b'; x.fillRect(px, h * .5 - bh, bw, bh + 3); for (let k = 0; k < bh * bw / 46; k++) { x.fillStyle = `rgba(255,208,130,${.35 + hash(i * 9 + k) * .5})`; x.fillRect(px + 1 + hash(i * 7 + k) * (bw - 2), h * .5 - bh + 1 + hash(i * 3 + k * 1.7) * (bh - 1), 1.2, 1.2); } px += bw; }
+      });
+      this.sky = new T.Mesh(new T.SphereGeometry(800, 32, 20), new T.MeshBasicMaterial({ map: sky, side: T.BackSide, fog: false, depthWrite: false, toneMapped: false })); this.sky.renderOrder = -9; this.sky.frustumCulled = false; this.s.add(this.sky);
+    }
+    // ---------- полотно ----------
+    _strip(cols, mat, uv) { // cols: [x, y, u]; полоса вдоль дороги, вершины пересчитываются каждый кадр
+      const n = this.D.length, c = cols.length, g = new T.BufferGeometry(), I = [], nor = new Float32Array(n * c * 3);
+      for (let j = 0; j < c; j++) { const a = cols[Math.max(0, j - 1)], b = cols[Math.min(c - 1, j + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; for (let i = 0; i < n; i++) nor.set([-dy / l, dx / l, 0], (i * c + j) * 3); }
+      for (let i = 0; i < n - 1; i++) for (let j = 0; j < c - 1; j++) { const a = i * c + j, b = a + 1, d = a + c, e = d + 1; I.push(a, b, d, b, e, d); }
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * c * 3), 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(n * c * 2), 2)); g.setIndex(I);
+      const m = new T.Mesh(g, mat); m.frustumCulled = false; this.s.add(m); this.strips.push({ m, cols, uv }); return m;
+    }
+    _road() {
+      this.strips = []; const D = this.D = []; for (let d = -20; d < 60; d += 4) D.push(d); for (let d = 60; d < 200; d += 8) D.push(d); for (let d = 200; d <= 590; d += 18) D.push(d);
+      const E = C.rail + .4, px = 1024 / (2 * E), W = v => (v + E) * px;
+      const road = canvasTex(1024, 1024, (x, w, h) => { // 24 м длины
+        x.fillStyle = '#3a3c44'; x.fillRect(0, 0, w, h); x.fillStyle = '#33353c'; x.fillRect(0, 0, W(-7.2), h); x.fillRect(W(7.2), 0, w, h);
+        for (let i = 0; i < 15000; i++) { const v = 34 + hash(i) * 50; x.fillStyle = `rgba(${v},${v},${v + 6},.32)`; x.fillRect(hash(i + .2) * w, hash(i + .6) * h, 1 + hash(i + .8) * 2, 1 + hash(i + .4) * 4); }
+        for (const l of C.lanes) for (const s of [-.8, .8]) { const g = x.createLinearGradient(W(l + s - .5), 0, W(l + s + .5), 0); g.addColorStop(0, 'rgba(18,18,22,0)'); g.addColorStop(.5, 'rgba(18,18,22,.34)'); g.addColorStop(1, 'rgba(18,18,22,0)'); x.fillStyle = g; x.fillRect(W(l + s - .5), 0, px, h); }
+        x.fillStyle = '#f1f3f6'; for (const e of [-3.6, 0, 3.6]) for (let k = 0; k < 2; k++) x.fillRect(W(e) - .085 * px, k * h / 2, .17 * px, h / 2 * .36);
+        x.fillRect(W(-7.2) - .1 * px, 0, .2 * px, h); x.fillRect(W(7.2) - .1 * px, 0, .2 * px, h);
+        x.fillStyle = 'rgba(255,190,70,.5)'; for (let k = 0; k < 40; k++) for (const e of [-7.6, 7.6]) x.fillRect(W(e) - .16 * px, k * h / 40, .32 * px, h / 100);
+      }); road.anisotropy = Math.min(16, this.r.capabilities.getMaxAnisotropy());
+      this._strip([[-E, 0, 0], [-7.2, .02, (E - 7.2) / 2 / E], [0, .06, .5], [7.2, .02, (E + 7.2) / 2 / E], [E, 0, 1]], new T.MeshStandardMaterial({ map: road, roughness: .62, metalness: .05, envMapIntensity: .55 }), 24);
+      const field = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#23272a'; x.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 26 + hash(i) * 34; x.fillStyle = `rgba(${v},${v + 9},${v},.5)`; x.fillRect(hash(i + .2) * w, hash(i + .6) * h, 2, 3); } }), fm = new T.MeshStandardMaterial({ map: field, roughness: 1, envMapIntensity: .35 });
+      this._strip([[-190, 3, 30], [-46, .4, 7], [-14, -.7, 1.2], [-E, -.02, 0]], fm, 9); this._strip([[E, -.02, 0], [14, -.7, 1.2], [46, .4, 7], [190, 3, 30]], fm, 9);
+      const steel = canvasTex(64, 64, x => { const g = x.createLinearGradient(0, 0, 64, 0); for (const [k, c] of [[0, '#5b626c'], [.2, '#aab2bd'], [.42, '#4f565f'], [.58, '#4f565f'], [.8, '#b5bdc8'], [1, '#5b626c']]) g.addColorStop(k, c); x.fillStyle = g; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(20,22,26,.6)'; x.fillRect(0, 0, 64, 1.5); }), rm = new T.MeshStandardMaterial({ map: steel, roughness: .45, metalness: .5, side: T.DoubleSide });
+      const R = C.rail; for (const s of [-1, 1]) this._strip([[s * (R + .02), .42, 0], [s * (R - .06), .52, .25], [s * (R + .02), .6, .5], [s * (R - .06), .68, .75], [s * (R + .02), .78, 1]], rm, 4);
+    }
+    _inst(geo, mat, n, color) { const m = new T.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; if (color) m.setColorAt(0, this.col.set('#fff')); this.s.add(m); return m; }
+    _group(g, n, color) { return g.children.map(c => this._inst(c.geometry, c.material, n, color && c.material === color)); }
+    _side() {
+      const std = (c, r, m, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: m }, o));
+      const post = new T.Group(); add(post, rbox(.1, .75, .07, .01), std('#6b727c', .5, .6), 0, .36, 0); this.posts = this._group(bake(post), 130);
+      const ref = new T.Group(); add(ref, rbox(.05, .95, .11, .02), std('#e9edf2', .6, 0), 0, .47, 0); add(ref, rbox(.055, .17, .115, .01), new T.MeshBasicMaterial({ color: '#ffb84a' }), 0, .8, 0); this.refs = this._group(bake(ref), 60);
+      const lamp = new T.Group(), sm = std('#4a505a', .5, .6); add(lamp, cyl(.09, 9, 8, .06), sm, 0, 4.5, 0); add(lamp, rbox(.1, .1, 3.2, .03), sm, 0, 9, -1.5); add(lamp, rbox(.34, .1, .95, .03), new T.MeshBasicMaterial({ color: '#ffe3ae', fog: false }), 0, 8.94, -2.9); this.lamps = this._group(bake(lamp), 28);
+      const flat = new T.PlaneGeometry(1, 1); flat.rotateX(-PI / 2); this.pools = this._inst(flat, new T.MeshBasicMaterial({ map: glow('rgba(255,214,150,.75)', 'rgba(255,190,110,.33)'), transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: .5 }), 28);
+      const win = canvasTex(128, 256, (x, w, h) => { x.fillStyle = '#1a1d2a'; x.fillRect(0, 0, w, h); for (let j = 0; j < 24; j++) for (let i = 0; i < 10; i++) { const k = hash(i * 31 + j * 7); x.fillStyle = k > .62 ? `rgba(255,${190 + hash(i + j) * 50 | 0},${110 + hash(j) * 90 | 0},${.5 + k * .5})` : 'rgba(60,70,100,.35)'; x.fillRect(4 + i * 12.4, 4 + j * 10.4, 8, 6.4); } });
+      const bg = new T.BoxGeometry(1, 1, 1); bg.translate(0, .5, 0); this.houses = this._inst(bg, new T.MeshStandardMaterial({ map: win, emissiveMap: win, emissive: '#ffffff', emissiveIntensity: .8, roughness: .9 }), 64);
+      const tree = new T.Group(), tm = std('#1c2a24', 1, 0); add(tree, cyl(.16, 2, 6), std('#2a221c', 1, 0), 0, 1, 0); add(tree, cyl(1.9, 3.2, 7, .9), tm, 0, 3, 0); add(tree, cyl(1.35, 3, 7, .1), tm, 0, 5.6, 0); this.trees = this._group(bake(tree), 90);
+      // рамка со знаками через каждые 900 м
+      const gate = new T.Group(); for (const s of [1, -1]) add(gate, rbox(.3, 7.4, .3, .03), sm, 0, 3.7, s * (C.rail + 1)); add(gate, rbox(.35, .5, C.rail * 2 + 2.4, .03), sm, 0, 7.2, 0);
+      const sign = (a, b, d) => canvasTex(512, 256, (x, w, h) => { x.fillStyle = '#0d4a37'; x.fillRect(0, 0, w, h); x.strokeStyle = '#e9fff5'; x.lineWidth = 10; x.strokeRect(12, 12, w - 24, h - 24); x.fillStyle = '#e9fff5'; x.textAlign = 'left'; x.font = '800 78px system-ui,sans-serif'; x.fillText(a, 44, 112); x.font = '700 58px system-ui,sans-serif'; x.fillText(b, 44, 200); x.textAlign = 'right'; x.fillText(d, w - 40, 200); });
+      const plate = (t, z) => { const m = new T.Mesh(new T.PlaneGeometry(6.6, 3.3), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: .55, roughness: .6 })); m.rotation.y = -PI / 2; m.position.set(-.25, 6.4, z); m.userData.keep = 1; gate.add(m); };
+      plate(sign('ARC 02', 'Полигон', '8 км'), -4.4); plate(sign('ЦЕНТР', 'Набережная', '14 км'), 4.4); this.gate = bake(gate); this.s.add(gate);
+    }
+    _fleet() {
+      const std = (c, r, m, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: m }, o));
+      const M = { paint: std('#ffffff', .34, .35), glass: std('#0a0d13', .08, .3, { envMapIntensity: 1.6 }), rubber: std('#0d0e10', .9, 0), rim: std('#8d959f', .35, .8), dark: std('#17191d', .7, .1), box: std('#d6d9de', .6, .05), seam: std('#a7acb4', .6, .1), plate: std('#f3f4f0', .5, 0, { emissive: '#fff', emissiveIntensity: .25 }), stripe: std('#ff4a3a', .4, 0, { emissive: '#c01808', emissiveIntensity: .5 }), tail: std('#ff2a1c', .4, 0, { emissive: '#ff1a0c', emissiveIntensity: 1.5 }) };
+      this.fleet = {}; for (const k in C.types) this.fleet[k] = { near: this._group(buildTraffic(k, M), 22, M.paint), far: this._group(buildFar(k, M), 40, M.paint) };
+      const flat = new T.PlaneGeometry(1, 1); flat.rotateX(-PI / 2); const sh = canvasTex(64, 128, (x, w, h) => { x.filter = 'blur(7px)'; x.fillStyle = '#000'; x.fillRect(11, 13, w - 22, h - 26); });
+      this.shadows = this._inst(flat, new T.MeshBasicMaterial({ map: sh, transparent: true, depthWrite: false, opacity: .72 }), 90);
+      this.halos = this._inst(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: glow('#ffffff', 'rgba(255,255,255,.4)'), transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }), 260, true);
+    }
+    _player() {
+      const M = K.materials(), std = M.std; // упрощённые краски: без лака и рельефа
+      M.paint = std('#e2461c', .3, .3); M.stripe = std('#fff0df', .35, .1); M.carbon = std('#14161a', .4, .4); M.tail = std('#ff2418', .3, 0, { emissive: '#ff1408', emissiveIntensity: 1 }); this.tail = M.tail;
+      const b = K.buildCar(M); this.me = new T.Group(); this.shell = new T.Group(); this.hood = b.hood; this.shell.add(b.car, b.hood); this.me.add(this.shell); this.wheels = []; const w = bake(K.wheel(M));
+      for (const [x, z] of [[1.3, .8], [1.3, -.8], [-1.35, .8], [-1.35, -.8]]) { const g = new T.Group(), k = w.clone(); if (z < 0) k.rotation.y = PI; g.add(k); g.position.set(x, .325, z); g.userData = { k, x, z }; this.me.add(g); this.wheels.push(g); }
+      this.s.add(this.me); const beam = canvasTex(128, 256, (x, w, h) => { const g = x.createLinearGradient(0, h, 0, 0); g.addColorStop(0, 'rgba(255,246,214,.9)'); g.addColorStop(.35, 'rgba(255,240,200,.32)'); g.addColorStop(1, 'rgba(255,240,200,0)'); x.filter = 'blur(9px)'; x.fillStyle = g; x.beginPath(); x.moveTo(w * .36, h - 6); x.lineTo(w * .64, h - 6); x.lineTo(w * .96, 10); x.lineTo(w * .04, 10); x.fill(); });
+      const bg = new T.PlaneGeometry(9, 26); bg.rotateX(-PI / 2); bg.rotateY(-PI / 2); this.beam = new T.Mesh(bg, new T.MeshBasicMaterial({ map: beam, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: .34 })); this.beam.position.set(15, .09, 0); this.me.add(this.beam);
+      // обломки: те же колёса и капот, отдельный бампер, осколки
+      this.junk = { wheel: [0, 1, 2, 3].map(() => w.clone()), hood: [b.hood.clone()], bumper: [new T.Mesh(rbox(.24, .3, 1.7, .08), M.paint)], shard: Array.from({ length: 14 }, (_, i) => new T.Mesh(rbox(.16 + hash(i) * .2, .02, .1 + hash(i + 3) * .16, .008), i % 3 ? M.paint : M.black)) };
+      for (const k in this.junk) for (const o of this.junk[k]) { o.visible = false; this.s.add(o); }
+      const h = this.junk.hood[0]; h.children[0].position.set(-.52, -.8, 0);
+    }
+    _fx() {
+      const n = this.nS = 80, g = new T.BufferGeometry(); this.sp = { p: new Float32Array(n * 6), v: new Float32Array(n * 3), w: new Float32Array(n * 3), l: new Float32Array(n), i: 0 }; this.sp.p.fill(-99); g.setAttribute('position', new T.BufferAttribute(this.sp.p, 3)); this.sparks = new T.LineSegments(g, new T.LineBasicMaterial({ color: '#ffd07a', transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })); this.sparks.frustumCulled = false; this.s.add(this.sparks);
+      const mk = (map, n, add) => Array.from({ length: n }, () => { const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0, blending: add ? T.AdditiveBlending : 1 })); s.visible = false; this.s.add(s); return s; });
+      this.flames = mk(glow('#fff', 'rgba(255,255,255,.7)'), 6, true); this.puffs = mk(glow('rgba(214,220,230,.55)', 'rgba(190,196,206,.24)'), 34); for (const p of this.puffs) p.userData = { t: 9 };
+      // следы шин: кольцо отрезков в координатах дороги
+      const m = this.nT = 220, tg = new T.BufferGeometry(), I = []; for (let i = 0; i < m; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); tg.setAttribute('position', new T.BufferAttribute(new Float32Array(m * 12), 3)); tg.setIndex(I); this.marks = []; this.markMesh = new T.Mesh(tg, new T.MeshBasicMaterial({ color: '#0b0b0e', transparent: true, opacity: .55, depthWrite: false, side: T.DoubleSide })); this.markMesh.frustumCulled = false; this.s.add(this.markMesh);
+    }
+
+    // ---------- размеры ----------
+    size() {
+      const w = this.W = Math.max(1, G.innerWidth), h = this.H = Math.max(1, G.innerHeight), q = this.app.cfg.quality; this.quality = q; const cap = { hi: 2.5, mid: 1.75, eco: 1.25 }[q] || 1.75;
+      this.base = Math.min(G.devicePixelRatio || 1, cap); this.level = this.level || 0; this.dpr = this.base * LEVELS[this.level]; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h); this.cam.aspect = w / h;
+      // на вертикальном экране картинка опущена: сверху табло, машина ближе к пальцам
+      if (h > w) this.cam.setViewOffset(w, h, 0, -h * C.cam.drop, w, h); else this.cam.clearViewOffset();
+    }
+    tune(fps, sec) { // держим 60 кадров: меняется только число точек
+      if (!this.app.cfg.autoResolution || sec > 1.2) return; this.bad = fps < 53 ? (this.bad || 0) + sec : 0; this.good = fps > 58 ? (this.good || 0) + sec : 0;
+      if (this.bad >= 1.5 && this.level < 3) { this.level++; this.bad = 0; this.size(); } else if (this.good >= 12 && this.level > 0 && !this.stuck) { this.level--; this.good = 0; this.tried = (this.tried || 0) + 1; this.stuck = this.tried > 2; this.size(); }
+    }
+    start() { this.zoom = 0; this.surge = 0; this.lastV = null; this.marks.length = 0; this.camX = null; for (const p of this.puffs) { p.userData.t = 9; p.visible = false; } this.sp.l.fill(0); this.sp.p.fill(-99); this.flash = null; this.ghost = null; this.shake = 0; this.roll = 0; }
+
+    // ---------- изгиб ----------
+    _bend(run, s) {
+      const { cx, cz, th } = this; cx[BACK] = cz[BACK] = th[BACK] = 0;
+      for (let i = BACK + 1; i < this.N; i++) { const k = run.curve(s + (i - BACK - .5) * STEP), t = th[i - 1] + k * STEP / 2; th[i] = th[i - 1] + k * STEP; cx[i] = cx[i - 1] + Math.sin(t) * STEP; cz[i] = cz[i - 1] - Math.cos(t) * STEP; }
+      for (let i = BACK - 1; i >= 0; i--) { const k = run.curve(Math.max(0, s + (i - BACK + .5) * STEP)), t = th[i + 1] - k * STEP / 2; th[i] = th[i + 1] - k * STEP; cx[i] = cx[i + 1] - Math.sin(t) * STEP; cz[i] = cz[i + 1] + Math.cos(t) * STEP; }
+    }
+    place(x, d, y, out) { const f = clamp(d / STEP + BACK, 0, this.N - 1.001), i = f | 0, u = f - i, t = lerp(this.th[i], this.th[i + 1], u), over = d < -BACK * STEP ? -d - BACK * STEP : 0; out.set(lerp(this.cx[i], this.cx[i + 1], u) + x * Math.cos(t), y, lerp(this.cz[i], this.cz[i + 1], u) + x * Math.sin(t) + over); return t; }
+    _put(meshes, i, x, d, y, ry, sx = 1, sy = 1, sz = 1) { const t = this.place(x, d, y, this.p3); this.q4.setFromAxisAngle(this.up, ry - t); this.m4.compose(this.p3, this.q4, this.s3.set(sx, sy, sz)); for (const m of meshes) m.setMatrixAt(i, this.m4); }
+
+    // ---------- кадр ----------
+    frame(dt, alpha, run) {
+      if (this.quality !== this.app.cfg.quality) { this.level = 0; this.size(); }
+      const c = run.car, a = alpha, px = c.px === undefined ? c.x : c.px, py = c.py === undefined ? c.y : c.py, X = lerp(px, c.x, a), Y = lerp(py, c.y, a), H = c.ph === undefined ? c.h : c.ph + wrap(c.h - c.ph) * a, S = run.base - Y, v = c.speed; this._bend(run, S);
+      this.t = (this.t || 0) + dt; const P = this.p3;
+      // полотно
+      for (const { m, cols, uv } of this.strips) { const p = m.geometry.attributes.position.array, q = m.geometry.attributes.uv.array, n = cols.length; let o = 0, k = 0; for (const d0 of this.D) { const d = d0 - (d0 < 60 ? S % 4 : 0); for (let j = 0; j < n; j++) { this.place(cols[j][0], d, cols[j][1], P); p[o++] = P.x; p[o++] = P.y; p[o++] = P.z; q[k++] = cols[j][2]; q[k++] = (S % (uv * 100) + d) / uv; } } m.geometry.attributes.position.needsUpdate = m.geometry.attributes.uv.needsUpdate = true; }
+      this._roadside(S); this._vehicles(run, a, Y, S);
+      // игрок
+      const dh = wrap(H + PI / 2); this.me.position.set(X, .03, 0); this.me.rotation.y = -(H); this.shell.rotation.x = clamp(-c.ay * .006, -.05, .05); this.shell.rotation.z = clamp(c.ax * .004, -.03, .035); this.shell.position.y = Math.sin(this.t * 37) * .003 * clamp(v / 40, 0, 1.5);
+      this.spin = (this.spin || 0) + v * dt / .325; const wreck = run.wrecked; for (const w of this.wheels) { w.visible = !wreck; w.rotation.y = w.userData.x > 0 ? -lerp(c.pst || 0, c.steer, a) * .8 : 0; w.userData.k.rotation.z = (w.userData.z < 0 ? 1 : -1) * this.spin; } this.hood.visible = !wreck; this.shell.position.y -= wreck ? .16 : 0; this.beam.visible = !wreck; this.tail.emissiveIntensity = wreck ? .1 : c.pt.throttle < .05 ? 2.6 : .9;
+      this._effects(dt, run, X, Y, H, v); this._camera(dt, run, X, dh, v); this.r.render(this.s, this.cam);
+    }
+    _roadside(S) {
+      const each = (gap, from, to, fn) => { for (let k = Math.ceil((S + from) / gap); k * gap < S + to; k++) fn(k, k * gap - S); }, R = C.rail; let n = 0, m = 0;
+      each(4, -10, 120, (k, d) => { if (n < 128) for (const s of [-1, 1]) this._put(this.posts, n++, s * (R + .16), d, 0, PI / 2); }); for (const q of this.posts) q.count = n; n = 0;
+      each(25, -10, 330, (k, d) => { for (const s of [-1, 1]) if (n < 60) this._put(this.refs, n++, s * (R + .9), d, 0, PI / 2); }); for (const q of this.refs) q.count = n; n = 0;
+      each(44, -30, 540, (k, d) => { if (n >= 28) return; const s = k % 2 ? 1 : -1; this._put(this.lamps, n, s * (R + 1.3), d, 0, s > 0 ? PI / 2 - PI / 2 : PI); this._put([this.pools], n, s * (R - 3.4), d, .1, 0, 17, 1, 25); n++; }); for (const q of this.lamps) q.count = n; this.pools.count = n; n = 0;
+      each(26, 10, 590, (k, d) => { for (const s of [-1, 1]) { const h = hash(k * 2 + (s > 0)), g = hash(k * 5 + s + 9); if (h > .52 && n < 64) { const w = 12 + g * 14, hh = 9 + hash(k + s * 3) ** 2 * 46; this._put([this.houses], n++, s * (34 + g * 60), d, -1, 0, w, hh, 12 + h * 12); } else if (h < .5 && m < 90) { this._put(this.trees, m++, s * (15 + g * 16), d + g * 9, -.6, g * 6, .8 + g * .5, .8 + h, .8 + g * .5); } } }); this.houses.count = n; for (const q of this.trees) q.count = m;
+      const g = 900, d = Math.ceil((S + -20) / g) * g - S; this.gate.visible = d < 560; if (this.gate.visible) { const t = this.place(0, d, 0, this.gate.position); this.gate.rotation.y = PI / 2 - t; }
+      for (const q of [...this.posts, ...this.refs, ...this.lamps, ...this.trees, this.pools, this.houses]) q.instanceMatrix.needsUpdate = true;
+    }
+    _halo(x, d, y, size, color, k) { const i = this.nh; if (i >= 260) return; this._put([this.halos], i, x, d, y, 0, size, size, size); this.halos.setColorAt(i, this.col.set(color).multiplyScalar(k)); this.nh++; }
+    _vehicles(run, a, Y, S) {
+      const n = {}, f = {}; this.nh = 0; let sh = 0; for (const k in this.fleet) n[k] = f[k] = 0;
+      this._put([this.shadows], sh++, lerp(run.car.px === undefined ? run.car.x : run.car.px, run.car.x, a), 0, .07, -(run.car.h + PI / 2), 2.7, 1, 5.5);
+      const blink = this.t % .7 < .4;
+      for (const q of run.list) {
+        const x = lerp(q.px, q.x, a), d = Y - lerp(q.py, q.y, a); if (d < -14 || d > 520) continue; const F = this.fleet[q.type], close = d < 130, i = close ? n[q.type]++ : f[q.type]++, set = close ? F.near : F.far; if (i >= (close ? 22 : 40)) continue;
+        this._put(set, i, x, d, .03, -q.h); for (const m of set) if (m.instanceColor) m.setColorAt(i, this.col.set(PAINT[Math.floor(q.tint * PAINT.length)]));
+        if (sh < 90 && d < 260) this._put([this.shadows], sh++, x, d, .065, -(q.h + PI / 2), q.hw * 2.7, 1, q.hl * 2.35);
+        const t = C.types[q.type], hy = q.type === 'truck' ? .74 : q.type === 'van' ? 1.05 : t.h * .52, back = d - q.hl - .12, w = q.hw - .25; for (const s of [-1, 1]) { this._halo(x + s * w, back, hy, q.brake ? 1.15 : .62 + d * .0035, '#ff2a14', q.brake ? 1.25 : .5); if (q.blink === s && blink) { this._halo(x + s * (q.hw - .1), back - .05, hy + .12, 1.5 + d * .006, '#ff9a1a', 1.7); this._halo(x + s * (q.hw + .05), d + q.hl * .7, hy + .1, .9, '#ff9a1a', 1.1); } }
+      }
+      for (const k in this.fleet) { for (const [set, c] of [[this.fleet[k].near, n[k]], [this.fleet[k].far, f[k]]]) for (const m of set) { m.count = Math.min(c, m.instanceMatrix.count); if (m.count) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } } }
+      this.shadows.count = sh; this.halos.count = this.nh; this.shadows.instanceMatrix.needsUpdate = this.halos.instanceMatrix.needsUpdate = true; if (this.halos.instanceColor) this.halos.instanceColor.needsUpdate = true;
+    }
+    _effects(dt, run, X, Y, H, v) {
+      const c = run.car, cs = Math.cos(H), sn = Math.sin(H), at = (lx, ly) => [X + lx * cs - ly * sn, Y + lx * sn + ly * cs];
+      // пламя выхлопа: событие afterfire хранит вклад каждой трубы
+      const j = c.flare, life = j ? clamp(1 - (run.world.time - j.t) / j.life, 0, 1) : 0; this.flames.forEach((f, i) => { const s = i < 3 ? .5 : -.5, w = life * (j ? j.a * (s > 0 ? j.right : j.left) : 0), k = i % 3; f.visible = w > .03; if (!f.visible) return; const p = at(-2.3 - k * .22 * j.reach, s), z = (.34 - k * .07) * (.6 + w); this.place(p[0], Y - p[1], .32, f.position); f.scale.set(z, z, 1); f.material.opacity = Math.min(1, w * 1.5); f.material.color.set(k ? (j.blue ? '#7f9bff' : '#ff8a2c') : '#fff3d6'); });
+      // дым и следы
+      const rate = clamp(c.skidR * 1.2 + c.slipVel / 10, 0, 1.6) * (v > 1 ? 1 : 0); this.smokeT = (this.smokeT || 0) + rate * 34 * dt;
+      while (this.smokeT >= 1) { this.smokeT--; const p = this.puffs.find(q => q.userData.t > 1); if (!p) { this.smokeT = 0; break; } const q = at(-1.5, Math.random() < .5 ? .75 : -.75); p.userData = { t: 0, x: q[0], s: run.base - q[1], vx: c.vx * .2 + (Math.random() - .5), vs: -c.vy * .35, r: .5 + Math.random() * .3, a: .3 * clamp(rate, .3, 1) }; }
+      for (const p of this.puffs) { const u = p.userData; if (u.t > 1) { p.visible = false; continue; } u.t += dt / 1.1; u.x += u.vx * dt; u.s += u.vs * dt; u.vs *= Math.exp(-1.5 * dt); p.visible = true; this.place(u.x, u.s - (run.base - Y), .35 + u.t * .7, p.position); const k = u.r + u.t * 2.6; p.scale.set(k, k, 1); p.material.opacity = u.a * (1 - u.t); }
+      if (c.skidR > .1 && v > 3 && !run.over) { const cur = [at(-1.35, -.78), at(-1.35, .78)].map(p => [p[0], run.base - p[1]]); if (this.lastMark) for (let i = 0; i < 2; i++) { const o = this.lastMark[i]; if (Math.hypot(cur[i][0] - o[0], cur[i][1] - o[1]) < 6) { this.marks.push([o, cur[i]]); if (this.marks.length > this.nT) this.marks.shift(); } } if (!this.lastMark || Math.hypot(cur[0][0] - this.lastMark[0][0], cur[0][1] - this.lastMark[0][1]) > .5) this.lastMark = cur; } else this.lastMark = null;
+      { const p = this.markMesh.geometry.attributes.position.array, S = run.base - Y; let o = 0; for (const [m, n] of this.marks) { if (n[1] - S < -22) { continue; } for (const e of [m, n]) for (const s of [-.12, .12]) { this.place(e[0] + s, e[1] - S, .075, this.p3); p[o++] = this.p3.x; p[o++] = this.p3.y; p[o++] = this.p3.z; } } this.markMesh.geometry.setDrawRange(0, o / 12 * 6); this.markMesh.geometry.attributes.position.needsUpdate = true; }
+      // искры
+      const sp = this.sp; for (const h of run.sparks) { const n = 6 + h.a * 26 | 0; for (let k = 0; k < n; k++) { const i = sp.i = (sp.i + 1) % this.nS, q = 2 + Math.random() * 9 * (.5 + h.a); this.place(h.x, Y - h.y, .3 + Math.random() * .4, this.p3); sp.w.set([this.p3.x, this.p3.y, this.p3.z], i * 3); sp.v.set([h.nx * q + (Math.random() - .5) * 6, 1 + Math.random() * 4, h.ny * q + (Math.random() - .5) * 7 + (h.vy - c.vy) * .5 + v * .35], i * 3); sp.l[i] = .2 + Math.random() * .4; } this.shake = Math.max(this.shake, h.a); } run.sparks.length = 0;
+      for (let i = 0; i < this.nS; i++) { if (sp.l[i] <= 0) { sp.p.fill(-99, i * 6, i * 6 + 6); continue; } sp.l[i] -= dt; const w = i * 3; sp.v[w + 1] -= 12 * dt; for (let k = 0; k < 3; k++) { sp.w[w + k] += sp.v[w + k] * dt; sp.p[i * 6 + k] = sp.w[w + k]; sp.p[i * 6 + 3 + k] = sp.w[w + k] - sp.v[w + k] * .035; } if (sp.w[w + 1] < .03) { sp.w[w + 1] = .03; sp.v[w + 1] *= -.4; } } this.sparks.geometry.attributes.position.needsUpdate = true;
+      // обломки
+      const cnt = { wheel: 0, hood: 0, bumper: 0, shard: 0 }; for (const k in this.junk) for (const o of this.junk[k]) o.visible = false;
+      if (run.wrecked) for (const p of run.debris.items) { if (!p.on) continue; const o = this.junk[p.kind][cnt[p.kind]++]; if (!o) continue; o.visible = true; const t = this.place(p.x, Y - p.y, p.z + (p.kind === 'wheel' ? .3 : .1), o.position); if (p.kind === 'wheel') o.rotation.set(p.z > .02 || Math.abs(p.vp) > 1 ? p.p : PI / 2, -(p.a + t), 0, 'YXZ'); else o.rotation.set(0, -(p.a + t), p.p, 'YXZ'); }
+    }
+    _camera(dt, run, X, dh, v) {
+      const K2 = C.cam, cfg = this.app.cfg, c = run.car, cam = this.cam;
+      // разбитая машина: камера продолжает движение и плавно тормозит
+      if (run.wrecked) { if (!this.ghost) this.ghost = { v: Math.max(8, this.lastV || v) * .45, d: 0 }; this.ghost.v *= Math.exp(-dt * 2.6); this.ghost.d += this.ghost.v * dt; }
+      const acc = this.lastV === null ? 0 : clamp((v - this.lastV) / Math.max(dt, 1e-3), 0, 14); if (!run.wrecked) this.lastV = v; this.surge += ((acc / 14) - this.surge) * (1 - Math.exp(-dt * 3));
+      const want = clamp(cfg.camPull * (.86 * Math.pow(clamp(v / K2.full, 0, 1), .8) + .22 * this.surge), 0, 1.35); this.zoom += (want - this.zoom) * (1 - Math.exp(-dt * (want > this.zoom ? 2.6 : 1.7)));
+      const z = this.zoom, back = lerp(K2.back[0], K2.back[1], z) + 2.2 - (this.ghost ? Math.min(3.2, this.ghost.d) : 0), course = v > 3 && !run.wrecked ? clamp(Math.atan2(c.vx, -c.vy), -.6, .6) : 0;
+      if (this.camX === null) this.camX = X; this.camX += (X - this.camX) * (1 - Math.exp(-dt * 9)); this.turn = (this.turn || 0) + (course * K2.follow - (this.turn || 0)) * (1 - Math.exp(-dt * 5));
+      const x = clamp(this.camX - Math.sin(this.turn) * back, -C.rail + .5, C.rail - .5); this.shake *= Math.exp(-dt * 5); const sh = this.shake * .16 + clamp(v - 45, 0, 60) * .00022, jx = (Math.random() - .5) * sh, jy = (Math.random() - .5) * sh;
+      this.place(x, -back, K2.height + jy, cam.position); cam.position.x += jx; const L = this.p3; this.place(clamp(this.camX + Math.sin(this.turn) * K2.look, -12, 12), K2.look, .75, L); cam.lookAt(L); // без крена: горизонт стабилен
+      const vf = lerp(K2.fov[0], K2.fov[1], Math.min(z, 1.2)) * PI / 180, hf = lerp(K2.wide[0], K2.wide[1], Math.min(z, 1.2)) * PI / 180; cam.fov = Math.max(vf, 2 * Math.atan(Math.tan(hf / 2) / cam.aspect)) * 180 / PI; cam.updateProjectionMatrix(); this.sky.position.copy(cam.position); this.sky.position.y = 0; this.sky.rotation.y = -PI / 2 + (run.sky = (run.sky || 0) + run.curve(run.travelled) * v * dt * .6);
+    }
+  }
+
+  // Холст живёт между заездами. Потерянный контекст пересобирается при следующем кадре.
+  DR.HighwayView = class {
+    constructor(app) { this.app = app; this.ok = true; this._canvas(); }
+    _canvas() { const cv = document.createElement('canvas'); cv.className = 'road'; cv.hidden = true; if (this.cv) { cv.hidden = this.cv.hidden; this.cv.replaceWith(cv); } else document.getElementById('game').after(cv); this.cv = cv; this.scene = null; cv.addEventListener('webglcontextlost', () => setTimeout(() => { if (this.cv === cv) this._canvas(); }, 60)); }
+    _scene() { try { this.scene = new HighwayScene(this.cv, this.app); this.scene.size(); this.scene.start(); this.ok = true; } catch (e) { this.ok = false; this.err = String(e); } return this.ok; }
+    open(run) { this.run = run; if (!this.scene && !this._scene()) return false; this.scene.size(); this.scene.start(); this.cv.hidden = false; return true; }
+    close() { this.run = null; this.cv.hidden = true; }
+    resize() { if (this.scene && this.run) this.scene.size(); }
+    tune(fps, s) { if (this.scene) this.scene.tune(fps, s); }
+    frame(dt, alpha) { if (this.run && (this.scene || this._scene())) this.scene.frame(dt, alpha, this.run); }
+    get debug() { const q = this.stats; return q ? `холст    ${this.cv.width}×${this.cv.height}  ${Math.round(LEVELS[q.level] * 100)}%  вызовов ${q.calls}` : ''; }
+    get stats() { const s = this.scene; return s ? { calls: s.r.info.render.calls, tris: s.r.info.render.triangles, dpr: s.dpr, level: s.level, geo: s.r.info.memory.geometries, tex: s.r.info.memory.textures } : null; }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- run-hud.js ----
+// Табло режимов: очки серии × множитель, полоса трёх секунд, подпись действия, джойстик поверх 3D.
+// Только читает заезд. Время берёт из шагов заезда, поэтому на паузе всё стоит.
+(function (G) {
+  'use strict';
+  const DR = (G.DR = G.DR || {}), M = DR.MODES, { clamp } = DR.util;
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const num = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+  const mult = v => '×' + (Number.isInteger(v) ? v : String(v).replace('.', ','));
+  DR.fmtNum = num; DR.fmtMult = mult;
+  DR.fmtDist = m => m < 1000 ? Math.round(m) + ' м' : (m / 1000).toFixed(2).replace('.', ',') + ' км';
+
+  DR.RunHud = class {
+    constructor(root, app) {
+      this.app = app; const e = this.el = h('div', 'serie'); e.hidden = true; e.setAttribute('aria-hidden', 'true');
+      const top = h('div', 'sm'); this.b = h('b'); this.m = h('i'); top.append(this.b, this.m); const bar = h('div', 'sbar'); this.bar = h('i'); bar.append(this.bar); this.cap = h('p'); this.top = h('div', 'stop'); this.top.append(top, bar); e.append(this.top, this.cap);
+      this.stick = h('div', 'stick'); this.knob = h('i'); this.stick.append(this.knob); this.stick.hidden = true; root.append(e, this.stick); this.memo = new Map();
+    }
+    set(el, key, v) { const k = this.memo.get(el) || {}; if (k[key] === v) return; k[key] = v; this.memo.set(el, k); if (key === 'text') el.textContent = v; else if (key === 'hidden') el.hidden = v; else if (key === 'class') el.className = v; else el.style[key] = v; }
+    update(run, joy) {
+      this.set(this.el, 'hidden', !run); this.set(this.stick, 'hidden', !(run && joy && run.def.view === 'road'));
+      if (!run) return;
+      const S = run.series, n = run.n, C = M.series.caption, on = S.base > 0;
+      this.set(this.top, 'visibility', on ? 'visible' : 'hidden');
+      if (on) { this.set(this.b, 'text', num(S.base)); this.set(this.m, 'text', mult(S.mult)); const k = S.left(n); this.set(this.bar, 'transform', 'scaleX(' + k.toFixed(3) + ')'); this.set(this.bar, 'background', k < .34 ? '#ff7a4a' : '#ffd640'); }
+      // подпись: свежее действие или итог закрытой серии
+      const a = S.note, c = S.closed, at = a ? a.step : -1e9, ct = c ? c.step : -1e9; let text = '', age = 9, cls = '';
+      if (c && ct >= at && c.sum) { age = (n - ct) / 120 / 1.6; text = (c.how === 'full' ? 'Серия ' : 'Удар · без множителя ') + '+' + num(c.sum); cls = c.how === 'full' ? 'ok' : 'bad'; }
+      else if (a) { age = (n - at) / 120 / C; text = a.text + ' +' + num(a.points); }
+      this.set(this.cap, 'text', age < 1 ? text : ''); this.set(this.cap, 'class', cls); this.set(this.cap, 'opacity', age < 1 ? String(Math.round((1 - age * age) * 20) / 20) : '0');
+      if (joy) { const R = joy.R, d = Math.hypot(joy.px - joy.cx, joy.py - joy.cy), k = d > R ? R / d : 1; this.set(this.stick, 'width', R * 2 + 'px'); this.set(this.stick, 'height', R * 2 + 'px'); this.set(this.stick, 'transform', `translate(${joy.cx - R}px,${joy.cy - R}px)`); this.set(this.knob, 'transform', `translate(${(joy.px - joy.cx) * k}px,${(joy.py - joy.cy) * k}px)`); }
+    }
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 // ---- main.js ----
@@ -9188,7 +9765,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     app.render = new DR.Renderer(canvas, app.world, cfg);
     app.stats = { fps: 60, steps: 0, audio: 'ожидает касания', frames: 0 };
 
-    let saveTimer = 0;
+    let saveTimer = 0, last = 0, fpsT = 0, fpsN = 0;
     app.settingsChanged = (key) => {
       if (app.career) app.career.settingsChanged(key); // первым: собирает итоговую настройку машины
       if(key==='controls'||key==='*'){
@@ -9225,7 +9802,15 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       Object.assign(app.render.cam,{x:app.world.car.x,y:app.world.car.y,init:false,surge:0,lastSpeed:0}); };
     // ручной сброс позиции прерывает испытание
     app.resetCar = () => { app.career.abort(); app.placeCar(); };
+    app.road = new DR.HighwayView(app);
+    // Включить картинку заезда. null — вернуться к полигону. false — 3D на устройстве недоступно.
+    app.showRun = run => {
+      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0;
+      if (!road) { app.road.close(); app.run = run; return true; }
+      if (!app.road.open(run)) return false; app.run = run; return true;
+    };
     app.ui = new DR.UI(document.getElementById('ui'), app);
+    app.hud = new DR.RunHud(document.getElementById('ui'), app);
     app.career = new DR.Career(document.getElementById('ui'), app, linked);
     app.ui._refreshControls(); app.ui.showCareer(app.career.mode === 'career');
 
@@ -9235,7 +9820,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       if (app.audio.ready) app.stats.audio = app.audio.bank.source === 'embedded' ? DR.motorAudio(cfg) : 'временный банк';
     };
 
-    const onResize = () => { app.render.resize(); app.input.reset(); if (app.career.garage.active) { app.career.garage.gas(0); app.career.garage.layout(); } };
+    const onResize = () => { app.render.resize(); app.road.resize(); app.input.reset(); if (app.career.garage.active) { app.career.garage.gas(0); app.career.garage.layout(); } };
     G.addEventListener('resize', onResize);
     G.addEventListener('orientationchange', onResize);
     document.addEventListener('visibilitychange', () => {
@@ -9254,7 +9839,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     });
 
     const clock = new DR.Clock();
-    let last = performance.now(), fpsT = 0, fpsN = 0;
+    last = performance.now();
     function frame(now) {
       const tStart = performance.now();
       let dt = (now - last) / 1000; last = now;
@@ -9273,7 +9858,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       fpsT += elapsed; fpsN++;
       if (fpsT >= .5) {
         app.stats.fps = fpsN / fpsT;
-        app.render.tune(app.stats.fps, fpsT);
+        (app.onRoad ? app.road : app.render).tune(app.stats.fps, fpsT);
         fpsT = 0; fpsN = 0;
       }
 
@@ -9282,10 +9867,12 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       app.audio.update(app.world, ev);
       ev.length = 0;
 
-      app.render.update(dt, clock.alpha);
+      const onRoad = app.onRoad = !!app.run && app.run.def.view === 'road';
+      if (!onRoad) app.render.update(dt, clock.alpha);
       const I = app.input;
       const joy = I.joyActive ? { cx: I.cx, cy: I.cy, px: I.px, py: I.py, R: cfg.joyRadius, dead: cfg.joyDead, thr: inp.throttle } : null;
-      app.render.draw(clock.alpha, { joy });
+      if (onRoad) app.road.frame(app.career.paused ? 0 : dt, clock.alpha); else app.render.draw(clock.alpha, { joy });
+      app.hud.update(app.career.view === 'result' ? null : app.run, joy);
       app.ui.update(dt, app.world, app.stats);
       app.career.update();
       app.stats.frames++;

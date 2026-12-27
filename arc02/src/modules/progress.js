@@ -11,6 +11,8 @@
     { id: 'straight300', title: 'Прямая 300 м', short: '300 м', goal: 'Проехать 300 м на время',
       x: -70, startY: 55, finishY: -245, halfWidth: 14, spawnY: 63, countdown: 3,
       reward: { first: 500, repeat: 200 } },
+    // kind: 'mode' — счёт серии вместо времени, без кредитов
+    { id: 'traffic', kind: 'mode', title: 'Трафик', short: 'Трафик', goal: 'Обгоняй впритирку, держи серию, не разбейся', view: 'road' },
   ];
   DR.challengeById = id => DR.CHALLENGES.find(c => c.id === id) || null;
 
@@ -329,6 +331,8 @@
     }
     // --- заезды ---
     record(ch, id) { const r = this.data.records[ch]; return r && Number.isFinite(r[id]) ? r[id] : null; }
+    // Лучший счёт режима среди всех моторов.
+    modeRecord(ch) { const v = Object.values(this.data.records[ch] || {}).filter(Number.isFinite); return v.length ? Math.max(...v) : null; }
     lastResult(ch, id) { const r = this.data.last[ch]; return r && r[id] ? r[id] : null; }
     // Зачесть финиш. Вызывается ровно один раз на заезд (run.paid защищает от повтора).
     finish(run) {
@@ -336,6 +340,15 @@
       run.paid = true;
       const def = DR.challengeById(run.ch), d = this.data, prev = this.lastResult(run.ch, run.engine);
       const res = { reward: 0, first: false, pb: false, prevBest: null, prev, best: null, balance: d.balance, sandbox: this.sandbox };
+      if (def.kind === 'mode') { // очки: один рекорд на режим, без кредитов
+        if (!this.sandbox) {
+          res.prevBest = this.modeRecord(run.ch); res.pb = run.score > (res.prevBest || 0);
+          if (res.pb) (d.records[run.ch] = d.records[run.ch] || {})[run.engine] = run.score;
+          res.best = this.modeRecord(run.ch);
+        }
+        (d.last[run.ch] = d.last[run.ch] || {})[run.engine] = { score: run.score, dist: run.dist, build: run.build };
+        this.save(); return res;
+      }
       if (!this.sandbox) {
         res.first = !d.cleared[run.ch];
         res.reward = res.first ? def.reward.first : def.reward.repeat;

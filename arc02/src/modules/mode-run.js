@@ -82,6 +82,7 @@
     end(reason, delay = .5) {
       if (this.over) return false;
       this.over = { reason, delay, step: this.n }; this._driftOff();
+      if (reason === 'quit') this.series.drop(); else if (reason === 'arrest') this.series.hit(this.n);
       return true;
     }
 

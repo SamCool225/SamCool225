@@ -26,6 +26,7 @@
     }
     begin(step) { return this.open && step - this.last >= C.hold ? this._close(this.quarters, 'full', step) : 0; }
     hit(step) { this.hitStep = step; return this._close(4, 'base', step); }
+    drop() { this._clear(); }               // выход из заезда: незакрытая серия пропадает
     add(step, points, text, { count = true } = {}) {
       if (step === this.hitStep || !(points > 0)) return false;
       this.base += points; this.last = step;

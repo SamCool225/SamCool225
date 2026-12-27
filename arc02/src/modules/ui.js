@@ -201,7 +201,7 @@
           `пробукс  ${car.slipVel.toFixed(1)} м/с\n` +
           `перепуск ${(b.wastegate * 100).toFixed(0)}%  ту ${b.pulseCount}\n` +
           `FPS      ${stats.fps.toFixed(0)}  кадр ${(1000/stats.fps).toFixed(1)} мс  JS ${(stats.cpuMs || 0).toFixed(1)} мс\n` +
-          `холст    ${this.app.render.cv.width}×${this.app.render.cv.height}  ${Math.round(this.app.render.dpr/this.app.render.baseDpr*100)}%\n` +
+          (this.app.onRoad ? this.app.road.debug : `холст    ${this.app.render.cv.width}×${this.app.render.cv.height}  ${Math.round(this.app.render.dpr/this.app.render.baseDpr*100)}%`) + '\n' +
           `вверх    ${pt.lastUpshiftRpm || '—'} об/мин  лимит ${cfg.limiterRpm}\n` +
           `звук     ${stats.audio}`;
       }
