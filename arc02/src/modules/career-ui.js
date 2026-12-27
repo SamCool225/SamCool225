@@ -284,7 +284,7 @@
       card.append(h('div', 'big', DR.fmtNum(run.score)));
       if (r.pb) card.append(h('div', 'badge', r.prevBest === null ? 'Первый рекорд' : 'Новый рекорд'));
       row('Лучшая серия', DR.fmtNum(run.best)); row('Дистанция', DR.fmtDist(run.dist)); row('Время', Math.floor(run.time / 60) + ':' + String(Math.floor(run.time % 60)).padStart(2, '0'));
-      for (const [a, b] of run.extra || []) row(a, b);
+      for (const [a, b] of run.extra || []) row(a, b); const m = this.app.meter; if (this.app.cfg.showDebug && m.n) { row('Кадр: середина / p95 / худший', m.text); row('Машин и память', m.cars + (m.mem ? ' · ' + Math.round(m.mem) + ' МБ' : '')); }
       if (r.sandbox) card.append(h('p', 'sub', 'Свободный заезд: рекорд карьеры не меняется.')); else if (!r.pb) row('Рекорд', r.best === null ? '—' : DR.fmtNum(r.best));
       const f = h('div', 'two'); f.append(btn('act alt', 'В гараж', () => this.open('garage')), btn('act', 'Ещё раз', () => this.start(def.id))); card.append(f);
     }

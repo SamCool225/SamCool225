@@ -1,4 +1,4 @@
-// Игра целиком в Chromium касаниями: node tests/browser.test.cjs [career|garage|edge|traffic|wide|chase|chasewide]
+// Игра целиком в Chromium касаниями: node tests/browser.test.cjs [career|garage|edge|traffic|wide|chase|chasewide|sound]
 // Без аргумента все сценарии идут одновременно. SHOTS=папка — снимки экрана.
 // Трёхмерная сцена рисуется программно, поэтому частота кадров здесь ничего не говорит о телефоне.
 'use strict';
@@ -237,11 +237,29 @@ async function chase(browser, size = { width: 360, height: 800 }, tag = 'p') {
   await touch('touchStart', [W * .5, H * .7, 1]); await touch('touchMove', [W * .5 + 20, H * .7 - 70, 1]); await page.waitForTimeout(200); assert((await run()).thr > .8); await shot(tag + '7-stick'); await touch('touchEnd'); assert.equal((await run()).thr, 0);
   return t;
 }
+// Звук в режимах: те же слои, что на полигоне. Мотор, наддув, сброс, выхлоп и вой SCG звучат, после выхода хвостов нет.
+async function sound(browser) {
+  const t = await open(browser, { init: seed(saved) }), { page, touch } = t; await touch('touchStart', [180, 560, 1]); await touch('touchEnd'); await page.waitForFunction(() => DRAPP.audio.ready, null, { timeout: 9000 });
+  const listen = async mode => {
+    await page.evaluate(mode => {
+      const A = DRAPP, c = A.career, a = A.audio; c.setMode('free'); c.free.controls = 'zones'; c.apply(); c.chooseFree('camaro'); c.prog.free.install('camaro', 'twin', 2); Object.assign(c.free, { scg: true, otherScg: true, raceScg: true, scgTone: 'stw' }); c.commit(); const S = window.SND = { eng: 0, air: 0, stw: 0, shots: {}, rms: 0 };
+      if (!window.RAW) window.RAW = a._oneShot.bind(a); a._oneShot = (...q) => { S.shots[q[5]] = (S.shots[q[5]] || 0) + 1; return RAW(...q); };
+      if (!window.AN) { AN = a.ctx.createAnalyser(); AN.fftSize = 2048; a.master.connect(AN); }
+      if (mode) { c.start(mode); const r = c.challenge; r.empty = true; (r.list || r.crews).length = 0; } else A.world.resetCar();
+      const t0 = A.world.time; A.input.sample = () => { const k = A.world.time - t0; return { neutral: false, throttle: k % 3.2 < 2.6 ? 1 : 0, hasDir: true, turn: 0, dirX: 0, dirY: -1 }; };
+      clearInterval(window.TM); const d = new Float32Array(2048); TM = setInterval(() => { S.eng = Math.max(S.eng, a.engBus.gain.value); S.air = Math.max(S.air, a.airG.gain.value + a.whG.gain.value); S.stw = Math.max(S.stw, a.stwPresence || 0); AN.getFloatTimeDomainData(d); S.rms = Math.max(S.rms, Math.sqrt(d.reduce((s, v) => s + v * v, 0) / 2048)); }, 40);
+    }, mode); await page.waitForTimeout(7000); return page.evaluate(() => SND);
+  };
+  const base = await listen(null), rows = { полигон: base }; for (const m of ['traffic', 'chase']) { rows[m] = await listen(m); await page.evaluate(() => { const c = DRAPP.career; clearInterval(TM); c.quit(); }); await page.waitForFunction(() => DRAPP.career.view === 'result'); await page.evaluate(() => { DRAPP.career.close(); }); assert.equal(await page.evaluate(() => DRAPP.world.events.filter(e => /afterfire|pulse/.test(e.type)).length), 0); }
+  console.log(JSON.stringify(rows, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v));
+  for (const m of ['traffic', 'chase']) { const s = rows[m]; for (const k of ['eng', 'air', 'stw', 'rms']) assert(s[k] > base[k] * .5 && s[k] > 0, `${m}: слой ${k} ${s[k]} против ${base[k]}`); assert(s.shots.exhaust > 0, m + ': выхлоп молчит'); assert(s.shots.pulse > 0 || s.shots.bov > 0, m + ': сброс молчит'); assert(s.shots.shift > 0, m + ': переключений SCG нет'); }
+  return t;
+}
 const button2 = (t, title) => t.page.locator(`.sheet .btn[title="${title}"]`).tap();
 const wide = browser => traffic(browser, { width: 800, height: 360 }, 'w'), chasewide = browser => chase(browser, { width: 800, height: 360 }, 'pw');
 
 (async () => {
-  const all = { career, garage, edge, traffic: b => traffic(b), wide, chase: b => chase(b), chasewide }, names = process.argv[2] ? [process.argv[2]] : Object.keys(all);
+  const all = { career, garage, edge, traffic: b => traffic(b), wide, chase: b => chase(b), chasewide, sound }, names = process.argv[2] ? [process.argv[2]] : Object.keys(all);
   const res = await Promise.allSettled(names.map(async n => {
     const t0 = Date.now(), browser = await chromium.launch({ args: ARGS });
     try { const r = await all[n](browser); assert.deepEqual(r.errors, []); assert.deepEqual(r.ext, []); console.log(n, 'пройден,', ((Date.now() - t0) / 1000).toFixed(0), 'с'); } finally { await browser.close(); }

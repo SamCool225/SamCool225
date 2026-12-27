@@ -137,6 +137,9 @@ test('настоящий занос на газу засчитывается и 
     for (let f = 0; f < fps * 12; f++) { const k = Math.floor(t * 2 + 1e-6) % 4, inp = { throttle: 1, hasDir: true, dirX: [1, .2, 1, .3][k], dirY: [.4, 1, -.6, .9][k] }; clock.advance(1 / fps, () => r.go(1, inp)); t += 1 / fps; } return [r.n, r.series.banked, r.series.base, r.series.count, r.hits, r.car.x, r.car.y, r.car.h, r.car.pt.rpm]; };
   const a = play(120); assert(a[0] === 1440); assert(a[1] + a[2] > 100, 'дрифт не засчитан ' + a); assert.deepEqual(play(60), a); assert.deepEqual(play(30), a);
 });
+test('замер кадров: медиана, p95 и худший кадр', () => {
+  const m = new DR.FrameMeter(); assert.equal(m.median, 0); for (let i = 0; i < 95; i++) m.add(8.3, 5); for (let i = 0; i < 5; i++) m.add(25, 9); assert(Math.abs(m.median - 8.3) <= .15); assert(Math.abs(m.p95 - 8.3) <= .15); m.add(25, 12); assert(Math.abs(m.p95 - 25) <= .15); assert.equal(m.worst, 25); assert.equal(m.cars, 12); m.add(4000, 1); assert.equal(m.worst, 4000); m.reset(); assert.equal(m.n + m.cars + m.worst, 0);
+});
 test('пауза на 2,99 с: таймер стоит, после возврата доигрывает остаток', () => {
   const r = yard([]), c = new DR.Clock(), step = () => r.go(1); c.advance(H, step); stake(r); for (let i = 0; i < 359; i++) c.advance(H, step); assert.equal(r.series.banked, 0); c.advance(H * .6, step);
   c.reset(); for (let i = 0; i < 5; i++) c.advance(H * .1, step); assert.equal(r.series.banked, 0, 'накопленный интервал обнулён'); c.advance(H * .5, step); assert.equal(r.series.banked, 3600);

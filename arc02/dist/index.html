@@ -91,7 +91,7 @@ canvas.road { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .chal { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(70px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 12px; background: rgba(10,14,18,0.72); max-width: calc(100vw - 84px); box-sizing: border-box; }
 .chal b { font-size: 24px; font-variant-numeric: tabular-nums; min-width: 3.1em; }
 .chal span { font-size: 12px; opacity: .8; flex: 1; min-width: 0; }
-.run .dbg { margin-top: 64px; }
+.run .dbg { margin-top: 64px; } .run.arena .dbg { top: auto; bottom: calc(96px + env(safe-area-inset-bottom)); margin: 0; } @media (max-height: 480px) { .run.arena .dbg { bottom: calc(6px + env(safe-area-inset-bottom)); } }
 .count { position: absolute; left: 50%; top: 30%; transform: translate(-50%,-50%); font-size: 120px; font-weight: 800; color: #ffd640; pointer-events: none !important; }
 .sheet { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(8,10,14,.72); overflow-y: auto; touch-action: pan-y; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
 .chal[hidden], .count[hidden], .sheet[hidden] { display: none; }
@@ -6749,6 +6749,17 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     advance(dt, fn) { this.acc += dt; let n = 0; while (this.acc >= STEP - 1e-9) { this.acc = Math.max(0, this.acc - STEP); n++; if (fn() === true) { this.acc = 0; break; } } return n; }
   };
 
+  // Замер плавности за заезд: корзины по 0,1 мс, поэтому 5 минут не занимают память.
+  DR.FrameMeter = class {
+    constructor() { this.bins = new Uint32Array(2001); this.reset(); }
+    reset() { this.bins.fill(0); this.n = 0; this.worst = 0; this.cars = 0; this.mem = 0; }
+    add(ms, cars = 0) { this.bins[Math.min(2000, Math.round(ms * 10))]++; this.n++; if (ms > this.worst) this.worst = ms; if (cars > this.cars) this.cars = cars; if (this.n % 60 === 0) { const p = G.performance && G.performance.memory; if (p) this.mem = Math.max(this.mem, p.usedJSHeapSize / 1048576); } }
+    at(q) { if (!this.n) return 0; let k = Math.ceil(this.n * q), i = 0; for (; i < 2000; i++) if ((k -= this.bins[i]) <= 0) break; return i / 10; }
+    get median() { return this.at(.5); }
+    get p95() { return this.at(.95); }
+    get text() { return `${this.median.toFixed(1)} / ${this.p95.toFixed(1)} / ${Math.round(this.worst)} мс`; }
+  };
+
   DR.ModeRun = class {
     constructor(world, def, { engine = '', build = '', seed } = {}) {
       this.world = world; this.def = def; this.state = 'running';
@@ -8189,6 +8200,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
           `перепуск ${(b.wastegate * 100).toFixed(0)}%  ту ${b.pulseCount}\n` +
           `FPS      ${stats.fps.toFixed(0)}  кадр ${(1000/stats.fps).toFixed(1)} мс  JS ${(stats.cpuMs || 0).toFixed(1)} мс\n` +
           (this.app.onRoad ? this.app.road.debug : `холст    ${this.app.render.cv.width}×${this.app.render.cv.height}  ${Math.round(this.app.render.dpr/this.app.render.baseDpr*100)}%`) + '\n' +
+          (this.app.run ? `кадры    ${this.app.meter.text}\nмашин    до ${this.app.meter.cars}${this.app.meter.mem ? '  память до ' + Math.round(this.app.meter.mem) + ' МБ' : ''}\n` : '') +
           `вверх    ${pt.lastUpshiftRpm || '—'} об/мин  лимит ${cfg.limiterRpm}\n` +
           `звук     ${stats.audio}`;
       }
@@ -9781,7 +9793,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
       card.append(h('div', 'big', DR.fmtNum(run.score)));
       if (r.pb) card.append(h('div', 'badge', r.prevBest === null ? 'Первый рекорд' : 'Новый рекорд'));
       row('Лучшая серия', DR.fmtNum(run.best)); row('Дистанция', DR.fmtDist(run.dist)); row('Время', Math.floor(run.time / 60) + ':' + String(Math.floor(run.time % 60)).padStart(2, '0'));
-      for (const [a, b] of run.extra || []) row(a, b);
+      for (const [a, b] of run.extra || []) row(a, b); const m = this.app.meter; if (this.app.cfg.showDebug && m.n) { row('Кадр: середина / p95 / худший', m.text); row('Машин и память', m.cars + (m.mem ? ' · ' + Math.round(m.mem) + ' МБ' : '')); }
       if (r.sandbox) card.append(h('p', 'sub', 'Свободный заезд: рекорд карьеры не меняется.')); else if (!r.pb) row('Рекорд', r.best === null ? '—' : DR.fmtNum(r.best));
       const f = h('div', 'two'); f.append(btn('act alt', 'В гараж', () => this.open('garage')), btn('act', 'Ещё раз', () => this.start(def.id))); card.append(f);
     }
@@ -10051,7 +10063,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
   DR.HighwayView = class {
     constructor(app) { this.app = app; this.ok = true; this._canvas(); }
     _canvas() { const cv = document.createElement('canvas'); cv.className = 'road'; cv.hidden = true; if (this.cv) { cv.hidden = this.cv.hidden; this.cv.replaceWith(cv); } else document.getElementById('game').after(cv); this.cv = cv; this.scene = null; cv.addEventListener('webglcontextlost', () => setTimeout(() => { if (this.cv === cv) this._canvas(); }, 60)); }
-    _scene() { try { this.scene = new HighwayScene(this.cv, this.app); this.scene.size(); this.scene.start(); this.ok = true; } catch (e) { this.ok = false; this.err = String(e); } return this.ok; }
+    _scene() { try { this.scene = new HighwayScene(this.cv, this.app); this.scene.size(); this.scene.start(); this.scene.r.compile(this.scene.s, this.scene.cam); this.ok = true; } catch (e) { this.ok = false; this.err = String(e); } return this.ok; }
     open(run) { this.run = run; if (!this.scene && !this._scene()) return false; this.scene.size(); this.scene.start(); this.cv.hidden = false; return true; }
     close() { this.run = null; this.cv.hidden = true; }
     resize() { if (this.scene && this.run) this.scene.size(); }
@@ -10298,6 +10310,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     app.render = new DR.Renderer(canvas, app.world, cfg);
     app.stats = { fps: 60, steps: 0, audio: 'ожидает касания', frames: 0 };
 
+    app.meter = new DR.FrameMeter();
     let saveTimer = 0, last = 0, fpsT = 0, fpsN = 0;
     app.settingsChanged = (key) => {
       if (app.career) app.career.settingsChanged(key); // первым: собирает итоговую настройку машины
@@ -10338,7 +10351,7 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
     app.road = new DR.HighwayView(app); app.town = new DR.CityView(app);
     // Включить картинку заезда. null — вернуться к полигону. false — 3D на устройстве недоступно.
     app.showRun = run => {
-      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0; app.town.close();
+      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0; app.town.close(); if (run) app.meter.reset();
       if (!road) { app.road.close(); if (run && run.def.view === 'city') app.town.open(run); app.run = run; return true; }
       if (!app.road.open(run)) return false; app.run = run; return true;
     };
@@ -10386,7 +10399,9 @@ window.DR = window.DR || {}; window.DR.BANK_DATA = {"overrun":["AAD//////v/8//r/
         requestAnimationFrame(frame); return;
       }
       const inp = app.career.filter(app.input.sample());
-      if (app.career.paused) clock.reset();
+      // первые полсекунды не в счёт: там разово собирается сцена
+      if (app.run && app.run.n > 60 && !app.career.paused && app.stats.steps) app.meter.add(elapsed * 1000, (app.run.list || app.run.crews || []).length);
+      if (app.career.paused) { clock.reset(); app.stats.steps = 0; }
       else app.stats.steps = clock.advance(dt, () => { app.world.step(STEP, inp); app.career.step(STEP); return app.career.paused; });
       fpsT += elapsed; fpsN++;
       if (fpsT >= .5) {

@@ -1,0 +1,8 @@
+[
+{"name": "traffic-i16", "mode": "traffic", "engine": "i16", "seed": 21, "sec": 60},
+{"name": "traffic-camaro", "mode": "traffic", "engine": "camaro", "inst": {"intake": 2, "plugs": 2, "pistons": 2, "crank": 2, "head": 2, "twin": 2}, "seed": 22, "sec": 90},
+{"name": "chase-rhino-block", "mode": "chase", "engine": "i16", "seed": 58, "active": 210, "sec": 80},
+{"name": "chase-ram-arrest", "mode": "chase", "engine": "i16", "seed": 10, "active": 40, "pad": "hunt", "at": 900, "sec": 80},
+{"name": "chase-late-contact", "mode": "chase", "engine": "i16", "seed": 52, "active": 210, "sec": 80},
+{"name": "chase-ram-escape", "mode": "chase", "engine": "camaro", "seed": 265, "active": 210, "sec": 80}
+]

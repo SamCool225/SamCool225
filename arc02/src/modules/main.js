@@ -47,6 +47,7 @@
     app.render = new DR.Renderer(canvas, app.world, cfg);
     app.stats = { fps: 60, steps: 0, audio: 'ожидает касания', frames: 0 };
 
+    app.meter = new DR.FrameMeter();
     let saveTimer = 0, last = 0, fpsT = 0, fpsN = 0;
     app.settingsChanged = (key) => {
       if (app.career) app.career.settingsChanged(key); // первым: собирает итоговую настройку машины
@@ -87,7 +88,7 @@
     app.road = new DR.HighwayView(app); app.town = new DR.CityView(app);
     // Включить картинку заезда. null — вернуться к полигону. false — 3D на устройстве недоступно.
     app.showRun = run => {
-      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0; app.town.close();
+      const road = !!run && run.def.view === 'road'; app.run = null; fpsT = fpsN = 0; app.town.close(); if (run) app.meter.reset();
       if (!road) { app.road.close(); if (run && run.def.view === 'city') app.town.open(run); app.run = run; return true; }
       if (!app.road.open(run)) return false; app.run = run; return true;
     };
@@ -135,7 +136,9 @@
         requestAnimationFrame(frame); return;
       }
       const inp = app.career.filter(app.input.sample());
-      if (app.career.paused) clock.reset();
+      // первые полсекунды не в счёт: там разово собирается сцена
+      if (app.run && app.run.n > 60 && !app.career.paused && app.stats.steps) app.meter.add(elapsed * 1000, (app.run.list || app.run.crews || []).length);
+      if (app.career.paused) { clock.reset(); app.stats.steps = 0; }
       else app.stats.steps = clock.advance(dt, () => { app.world.step(STEP, inp); app.career.step(STEP); return app.career.paused; });
       fpsT += elapsed; fpsN++;
       if (fpsT >= .5) {

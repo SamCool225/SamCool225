@@ -233,7 +233,7 @@
   DR.HighwayView = class {
     constructor(app) { this.app = app; this.ok = true; this._canvas(); }
     _canvas() { const cv = document.createElement('canvas'); cv.className = 'road'; cv.hidden = true; if (this.cv) { cv.hidden = this.cv.hidden; this.cv.replaceWith(cv); } else document.getElementById('game').after(cv); this.cv = cv; this.scene = null; cv.addEventListener('webglcontextlost', () => setTimeout(() => { if (this.cv === cv) this._canvas(); }, 60)); }
-    _scene() { try { this.scene = new HighwayScene(this.cv, this.app); this.scene.size(); this.scene.start(); this.ok = true; } catch (e) { this.ok = false; this.err = String(e); } return this.ok; }
+    _scene() { try { this.scene = new HighwayScene(this.cv, this.app); this.scene.size(); this.scene.start(); this.scene.r.compile(this.scene.s, this.scene.cam); this.ok = true; } catch (e) { this.ok = false; this.err = String(e); } return this.ok; }
     open(run) { this.run = run; if (!this.scene && !this._scene()) return false; this.scene.size(); this.scene.start(); this.cv.hidden = false; return true; }
     close() { this.run = null; this.cv.hidden = true; }
     resize() { if (this.scene && this.run) this.scene.size(); }

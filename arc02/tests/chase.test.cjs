@@ -65,6 +65,13 @@ test('rules', 'шипы: 5 с слабее сцепление и тяга, об�
   const c = make(), z = c.spike(e); put(c, z.free, z.y + 12, UP, 20); c.go(sec(1), up); assert.equal(c.car.gripK, 1);
   const d = make(), q = d.rhino({ x: AV.c, y: 40, h: Math.PI / 2 }); q.mode = 'aim'; q.street = AV.id; assert.equal(d.spike(e), null, 'та же улица занята атакой'); const f = make(); assert(f.spike(e)); const g = f.rhino({ x: AV.c, y: 40, h: Math.PI / 2 }); put(f, AV.c, 200, UP, 20); f.go(sec(3), { throttle: .2, hasDir: true, dirX: 0, dirY: -1 }); assert.notEqual(g.mode, 'charge', 'атака по улице с шипами');
 });
+test('rules', 'объезд блокпоста и шипов доступен на полной скорости с противоположного края улицы', () => {
+  const v = 60, far = Math.max(P.spikes.far[0], v * P.spikes.lead); let k = 0; for (const e of city.edges) { if (e.street[0] === 'b' || e.len < 34) continue; const a = city.nodes[e.a], b = city.nodes[e.b], vert = Math.abs(a.x - b.x) < .1; for (const kind of ['block', 'spike']) for (const dir of [1, -1]) {
+    const r = make({ engine: 'camaro', inst: { intake: 2, plugs: 2, pistons: 2, crank: 2, head: 2, twin: 2 } }), o = r[kind](e), c = vert ? a.x : a.y, edge = c - Math.sign(o.free - c) * (e.w / 2 - 1.2), s0 = o.s - dir * far, end = vert ? [city.lim.y0, city.lim.y1] : [city.lim.x0, city.lim.x1]; if (s0 < end[0] + 6 || s0 > end[1] - 6) continue;
+    const h = vert ? dir * Math.PI / 2 : dir > 0 ? 0 : Math.PI; put(r, vert ? edge : s0, vert ? s0 : edge, h, v); let past = false; for (let i = 0; i < sec(5) && !past && !r.over; i++) { const C0 = r.car, l = o.free - (vert ? C0.x : C0.y), run = 34; r.go(1, { throttle: .7, hasDir: true, dirX: vert ? l : dir * run, dirY: vert ? dir * run : l }); past = ((vert ? C0.y : C0.x) - o.s) * dir > 4; }
+    assert(past && r.hits === 0 && !r.spiked, `${kind} на ${e.street}, ход ${dir}: ударов ${r.hits}, шипы ${r.spiked}`); k++;
+  } } assert(k > 100, 'случаев ' + k);
+});
 test('rules', 'таран: экипаж выведен из строя, +5 с к розыску, масса и передок помогают', () => {
   const ram = (mass, front) => { const r = make(); r.car.mass = mass; r.car.body.front = front; const q = r.crew({ x: AV.c, y: 0, h: 0 }); q.hold = true; put(r, AV.c, 14, UP, 24); const a = r.active; r.go(sec(.8), up); return { out: !!q.out, plus: r.active - a, loss: r.lastLoss, dmg: q.dmg, end: r.over && r.over.reason }; };
   const a = ram(1300, 1), b = ram(1900, 1.4), c = ram(1000, 1); assert(a.out, JSON.stringify(a)); assert(a.plus > 5 && a.plus < 6); assert(b.loss < a.loss && b.dmg > a.dmg); assert(c.loss > a.loss && c.dmg < a.dmg);

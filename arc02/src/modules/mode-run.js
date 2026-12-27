@@ -15,6 +15,17 @@
     advance(dt, fn) { this.acc += dt; let n = 0; while (this.acc >= STEP - 1e-9) { this.acc = Math.max(0, this.acc - STEP); n++; if (fn() === true) { this.acc = 0; break; } } return n; }
   };
 
+  // Замер плавности за заезд: корзины по 0,1 мс, поэтому 5 минут не занимают память.
+  DR.FrameMeter = class {
+    constructor() { this.bins = new Uint32Array(2001); this.reset(); }
+    reset() { this.bins.fill(0); this.n = 0; this.worst = 0; this.cars = 0; this.mem = 0; }
+    add(ms, cars = 0) { this.bins[Math.min(2000, Math.round(ms * 10))]++; this.n++; if (ms > this.worst) this.worst = ms; if (cars > this.cars) this.cars = cars; if (this.n % 60 === 0) { const p = G.performance && G.performance.memory; if (p) this.mem = Math.max(this.mem, p.usedJSHeapSize / 1048576); } }
+    at(q) { if (!this.n) return 0; let k = Math.ceil(this.n * q), i = 0; for (; i < 2000; i++) if ((k -= this.bins[i]) <= 0) break; return i / 10; }
+    get median() { return this.at(.5); }
+    get p95() { return this.at(.95); }
+    get text() { return `${this.median.toFixed(1)} / ${this.p95.toFixed(1)} / ${Math.round(this.worst)} мс`; }
+  };
+
   DR.ModeRun = class {
     constructor(world, def, { engine = '', build = '', seed } = {}) {
       this.world = world; this.def = def; this.state = 'running';
