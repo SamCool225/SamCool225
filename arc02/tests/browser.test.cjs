@@ -18,7 +18,7 @@ async function open(browser, { query = '', init, size = { width: 360, height: 78
     page, errors, ext,
     touch: (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y, id]) => ({ x, y, id })) }),
     // кнопка первого видимого слоя; полсекунды — защита игры от двойного касания
-    tap: async name => { if (/Дальше|старт|Повторить/i.test(name)) await page.waitForTimeout(500); await page.locator('.gar:not([hidden]), .sheet:not([hidden])').first().getByRole('button', { name, exact: false }).first().tap(); },
+    tap: async name => { if (/старт|Повторить|Установить|Поставить/i.test(name)) await page.waitForTimeout(500); await page.locator('.gar:not([hidden]), .sheet:not([hidden])').first().getByRole('button', { name, exact: false }).first().tap(); },
     shot: n => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, n + '.png') }),
     get: () => page.evaluate(() => { const a = DRAPP, c = a.career; return { bal: c.prog.career.balance, mode: c.mode, view: c.view, garage: c.garage.active, st: c.challenge && c.challenge.state, el: c.challenge && c.challenge.elapsed, thr: a.input.sample().throttle, y: a.world.car.y, t: a.world.time, engine: a.cfg.engine, boost: a.cfg.boostType, tune: !!a.world.car.pt.tune, inst: c.progress.installed(a.cfg.engine), run: c.result && c.challenge && c.challenge.run.time }; }),
     ready: () => page.waitForFunction(() => { const g = DRAPP.career.garage; return g.active && (g.scene || g.noGL) && !g.busy; }),
@@ -41,11 +41,10 @@ async function career(browser) {
   };
   let s = await get(); assert.equal(s.view, 'mode'); assert.equal(s.bal, 1000); await t.fits('выбор режима'); await shot('c1-mode');
   await tap('Карьера'); await t.ready(); await t.fits('магазин'); await t.big('магазин');
-  assert.equal(await page.getByRole('button', { name: /1\.6 DOHC/ }).innerText().then(x => /Скоро/.test(x)), true, '1.6 ждёт звука');
+  assert.equal(await page.locator('.gbody').innerText().then(x => /Скоро/.test(x)), false, 'звук есть у всех моторов');
   await page.getByRole('button', { name: /^V12 GT/ }).tap(); assert.match(await page.locator('.gfoot').innerText(), /Не хватает/);
-  await page.getByRole('button', { name: /^V8/ }).tap(); await page.locator('.gfoot .act').last().dblclick();
-  s = await get(); assert.equal(s.bal, 0); assert.equal(s.engine, 'v8'); assert.equal(s.boost, 'na'); await shot('c2-engine');
-  await tap('Дальше');
+  await page.getByRole('button', { name: /^1\.6 DOHC/ }).tap(); await page.locator('.gfoot .act').last().dblclick();
+  s = await get(); assert.equal(s.bal, 0); assert.equal(s.engine, 'i16'); assert.equal(s.boost, 'na'); await shot('c2-engine');
   await page.evaluate(() => { const c = DRAPP.career, F = c.free; F.controls = 'zones'; c.apply(); c.save(); }); await tap('На старт');
   assert.equal((await get()).st, 'countdown');
 
@@ -59,18 +58,23 @@ async function career(browser) {
   // первый финиш → 500 → впуск I → 100
   await button(t, 'Испытания'); await t.fits('список'); await tap('Старт'); await finish(); await t.fits('финиш');
   s = await get(); assert.equal(s.bal, 500);
-  const plan = await page.evaluate(() => DR.testRun('v8', {}, 'career', 6).time); assert(Math.abs(s.run - plan) < .12, `пробный заезд ${plan} и живой ${s.run} расходятся`);
+  const plan = await page.evaluate(() => DR.testRun('i16', {}, 'career', 6).time); assert(Math.abs(s.run - plan) < .12, `пробный заезд ${plan} и живой ${s.run} расходятся`);
   await tap('В гараж'); await t.ready(); await page.getByRole('button', { name: /^Впуск/ }).tap(); await t.fits('деталь'); await t.big('деталь'); await shot('c3-preview');
   s = await get(); assert.equal(s.bal, 500, 'предпросмотр не списывает'); assert.equal(s.tune, false); assert.deepEqual(s.inst, {});
-  await page.locator('.gfoot .act').dblclick(); assert.equal((await get()).bal, 100); await page.waitForFunction(() => !DRAPP.career.garage.busy); await page.waitForTimeout(900); await shot('c4-done');
-  assert.match(await page.locator('.gdone').innerText(), /182[\s\S]*\+24/); s = await get(); assert.equal(s.tune, true); assert.equal(s.bal, 100);
+  await page.locator('.gfoot .act').dblclick(); assert.equal((await get()).bal, 100); await page.waitForFunction(() => /\+12/.test(document.querySelector('.gname small').textContent)); await shot('c4-done');
+  assert.equal(await page.evaluate(() => !!DRAPP.career.garage.part), false, 'после установки сразу открыт список деталей'); s = await get(); assert.equal(s.tune, true); assert.equal(s.bal, 100);
 
   // перезагрузка хранит деталь, повтор даёт 200, сток возвращается бесплатно
   await page.reload(); await page.waitForFunction(() => window.DRAPP); s = await get(); assert.equal(s.mode, 'career'); assert.equal(s.view, null); assert.equal(s.bal, 100); assert.equal(s.tune, true);
   await button(t, 'Гараж'); await t.ready(); await tap('Повторить'); await finish(); await shot('c5-compare');
   assert.equal((await get()).bal, 300); assert.match(await page.locator('.cmp').innerText(), /Сток[\s\S]*Впуск I/);
   await tap('В гараж'); await t.ready(); await page.getByRole('button', { name: /^Впуск/ }).tap(); await tap('Сток'); await tap('Снять деталь'); await page.waitForFunction(() => !DRAPP.career.garage.busy);
-  s = await get(); assert.equal(s.bal, 300); assert.equal(s.tune, false); await tap('Дальше');
+  s = await get(); assert.equal(s.bal, 300); assert.equal(s.tune, false);
+  // две детали подряд: без «ГАЗ», проверки и лишних окон между ними
+  await page.evaluate(() => { const c = DRAPP.career; c.prog.career.data.balance = 5000; c.garage.render(); });
+  for (const name of ['Впуск', 'Свечи']) { await page.locator('.gpanel').getByRole('button', { name: new RegExp('^' + name) }).tap(); await tap('Установить'); await page.waitForFunction(() => !DRAPP.career.garage.busy); }
+  s = await get(); assert.deepEqual(s.inst, { intake: 1, plugs: 1 }); assert.equal(await page.evaluate(() => DRAPP.career.garage.rev.on), false);
+  await page.waitForTimeout(500);
   await page.locator('.gtop .btn').first().tap(); s = await get(); assert.equal(s.garage, false); assert.equal(s.view, 'list', 'из гаража — к испытанию');
 
   // ползунки: в карьере нет инженерных, свободный режим хранит своё
@@ -88,26 +92,31 @@ async function garage(browser) {
   await touch('touchStart', P); await page.waitForTimeout(100); await touch('touchEnd');
   await page.evaluate(() => { const a = DRAPP.audio, n = window.AN = a.ctx.createAnalyser(); n.fftSize = 8192; a.master.connect(n); window.rms = () => { const d = new Float32Array(8192); n.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / 8192); }; });
   const loud = {};
-  for (const id of ['v8', 'camaro', 'skyline', 'hellcat', 'v12', 'race13']) {
+  for (const id of ['i16', 'rx7', 'v8', 'camaro', 'skyline', 'hellcat', 'v12', 'race13']) {
     await page.evaluate(id => { const g = DRAPP.career.garage; g.stop(0); g.eid = id; g.render(); g.show(); }, id); await page.waitForTimeout(150);
     await touch('touchStart', P); await page.waitForFunction(() => { const g = DRAPP.career.garage; return g.rev.on && g.bench.world.car.pt.rpm > g.bench.cfg.redlineRpm * .8; }); await page.waitForTimeout(150);
     loud[id] = await page.evaluate(() => rms()); assert(loud[id] > .02, id + ' не слышно: ' + loud[id]); if (id === 'hellcat') await shot('g1-rev'); await touch('touchEnd');
   }
   await page.waitForFunction(() => !DRAPP.career.garage.rev.on); await page.waitForTimeout(1500); const quiet = await page.evaluate(() => rms()); assert(quiet < .002, 'звук не стих: ' + quiet);
   let s = await get(); const tm = s.t; await page.waitForTimeout(250); assert.equal((await get()).t, tm, 'полигон за гаражом стоит');
-  // сдвиг пальца вниз убавляет газ
-  await touch('touchStart', P); await page.waitForTimeout(200); await touch('touchMove', [P[0], P[1] + 90, 1]); await page.waitForTimeout(500); assert(await page.evaluate(() => DRAPP.career.garage.rev.thr) < .5); await touch('touchEnd');
-  await page.waitForFunction(() => !DRAPP.career.garage.rev.on);
+  // сдвиг пальца вниз или влево убавляет газ, на педали видно сколько
+  for (const [dx, dy] of [[0, 70], [-70, 0]]) {
+    await touch('touchStart', P); await page.waitForTimeout(200); await touch('touchMove', [P[0] + dx, P[1] + dy, 1]); await page.waitForTimeout(900);
+    const r = await page.evaluate(() => ({ want: DRAPP.career.garage.rev.want, label: DRAPP.career.garage.pedalLabel.textContent })); assert(r.want > .3 && r.want < .5, 'частичный газ ' + r.want); assert.match(r.label, /%/); await touch('touchEnd');
+    await page.waitForFunction(() => !DRAPP.career.garage.rev.on);
+  }
+  // банк бриджпорта включается деталью «Доработка каналов II»
+  assert.deepEqual(await page.evaluate(() => { const c = DRAPP.career, k = i => DR.soundKey(c.compose('rx7', i).cfg); return [k({}), k({ head: 1 }), k({ head: 2 })]; }), ['rx7', 'rx7', 'rx7bp']);
 
   // комплекты наддува
-  await page.evaluate(() => { const g = DRAPP.career.garage; g.eid = 'camaro'; g.render(); }); await tap('Поставить'); await tap('Дальше'); await tap('Детали');
+  await page.evaluate(() => { const g = DRAPP.career.garage; g.eid = 'camaro'; g.render(); }); await tap('Поставить'); await tap('Детали');
   for (const [name, id, boost] of [['Турбо', 'turbo', 'turbo'], ['Твин-турбо', 'twin', 'turbo'], ['Нагнетатель', 'sc', 'sc']]) {
     await page.locator('.gpanel').getByRole('button', { name: new RegExp('^' + name) }).tap(); if (id !== 'turbo') assert.match(await page.locator('.warn').innerText(), /Будет снят/);
     await page.waitForFunction(() => /300 м/.test(document.querySelector('.gcmp').innerText)); await t.fits(name); if (id === 'twin') await shot('g2-twin');
-    await tap('Установить'); await page.locator('.gcv').tap({ position: { x: 100, y: 200 } }); await page.waitForFunction(() => !DRAPP.career.garage.busy); await tap('Дальше');
+    await tap('Установить'); await page.locator('.gcv').tap({ position: { x: 100, y: 200 } }); await page.waitForFunction(() => !DRAPP.career.garage.busy);
     const s = await get(); assert.deepEqual(s.inst, { [id]: 1 }); assert.equal(s.boost, boost);
   }
-  await page.locator('.gitem', { hasText: 'Завод' }).tap(); await tap('Вернуть завод'); await page.waitForFunction(() => !DRAPP.career.garage.busy); await tap('Дальше'); assert.deepEqual((await get()).inst, {});
+  await page.locator('.gitem', { hasText: 'Завод' }).tap(); await tap('Вернуть завод'); await page.waitForFunction(() => !DRAPP.career.garage.busy); assert.deepEqual((await get()).inst, {});
   await tap('Коробка'); await page.locator('.gn button', { hasText: '9' }).tap(); assert.equal(await page.evaluate(() => DRAPP.cfg.gears.length), 9);
 
   // горизонтально, затем тест-драйв из карьеры
@@ -127,7 +136,7 @@ async function edge(browser) {
   await t.page.waitForFunction(() => { const g = DRAPP.career.garage; return !g.scene; }); await t.ready(); await t.page.waitForTimeout(400); await t.shot('e1-restored');
   assert(await t.page.evaluate(() => !DRAPP.career.garage.scene.r.getContext().isContextLost()));
   const n = await open(browser, { init: () => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; } });
-  await n.tap('Карьера'); await n.ready(); await n.shot('e2-nogl'); await n.tap('Купить'); s = await n.get(); assert.equal(s.bal, 0); await n.tap('Дальше'); n.errors.length = 0;   // three.js сам пишет об ошибке контекста
+  await n.tap('Карьера'); await n.ready(); await n.shot('e2-nogl'); await n.tap('Купить'); s = await n.get(); assert.equal(s.bal, 0); n.errors.length = 0;   // three.js сам пишет об ошибке контекста
   const m = await open(browser, { init: () => Object.defineProperty(window, 'localStorage', { get() { throw Error('нет'); } }) }); all.push(m);
   assert.equal(await m.page.locator('.sheet .warn').count(), 1); await m.tap('Карьера'); await m.ready(); await m.tap('Купить'); assert.equal((await m.get()).bal, 0);
   return { errors: all.flatMap(x => x.errors), ext: all.flatMap(x => x.ext) };

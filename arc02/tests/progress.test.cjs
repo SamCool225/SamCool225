@@ -1,8 +1,8 @@
 // Деньги, моторы, детали, стенд и испытание без браузера: node tests/progress.test.cjs
 'use strict';
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const assert = require('node:assert/strict');
 Object.assign(globalThis, { window: globalThis, innerWidth: 412, innerHeight: 875, addEventListener() {}, location: { search: '?dev=1' } });
-const src = fs.readFileSync(path.join(__dirname, '../src/game.html'), 'utf8').replace('/*__ARC02_AUDIO__*/', 'null').split('<script>')[1].split('</script>')[0];
+const src = require('../tools/source.cjs').script();
 eval(src.split('// ---- input.js')[0]);
 const DR = globalThis.DR, H = 1 / 120, IDS = DR.CATALOG.map(e => e.id);
 const memory = () => { const m = {}; return { available: true, load: k => m[k] ? JSON.parse(m[k]) : null, save: (k, v) => { m[k] = JSON.stringify(v); return true; } }; };
