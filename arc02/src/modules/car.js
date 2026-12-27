@@ -28,6 +28,7 @@
       this.alphaF = 0; this.alphaR = 0;
       this.skidF = 0; this.skidR = 0;     // интенсивность следов 0..1
       this.contact = 0;
+      this.gripK = 1; this.driveK = 1;    // временные помехи режимов: шипы под колёсами
       this.pt.reset();
       if(!['v8','v12','race13'].includes(this.cfg.engine)) this.pt.rpm=this.cfg.idleRpm;
     }
@@ -91,12 +92,13 @@
       const wt = m * this.ax * cfg.cgHeight / L;
       const FzF = Math.max(0.15 * m * GRAV, m * GRAV * b / L - wt);
       const FzR = Math.max(0.15 * m * GRAV, m * GRAV * a / L + wt);
-      const mu = cfg.tireMu * cfg.grip;
+      const grip = cfg.grip * this.gripK, mu = cfg.tireMu * grip;
       const muF = mu * cfg.frontGrip * FzF, muR = mu * cfg.rearGrip * FzR;
 
       // --- привод (задний) ---
       const surf = (cfg.handling==='arcade' ? Math.max(u,speed*.89) : u) + this.slipVel;
       const d = this.pt.pre(dt, inp.throttle, !!inp.neutral, surf, cfg);
+      if (this.driveK !== 1 && d.driveF > 0) d.driveF *= this.driveK;
       const arcade = cfg.handling === 'arcade';
       let Fx;
       const FgripLimit = muR;
@@ -179,7 +181,7 @@
         const breakaway = clamp((speed-3)/10,0,1) * Math.pow(gas,.78) *
           clamp((cfg.power*cfg.peakTorque/210)**.32*(1+this.boost.bar*.15),.35,1.4);
         const desiredSlip = Math.sign(err) * deg(Math.min(cfg.driftMaxDeg,cfg.driftAngle*breakaway /
-          Math.sqrt(cfg.grip*cfg.rearGrip))) * Math.sin(demand*Math.PI/2);
+          Math.sqrt(grip*cfg.rearGrip))) * Math.sin(demand*Math.PI/2);
         const newDir = course + turn*dt;
         const slipErr = wrap(course + desiredSlip - this.h);
         const yawCap = (4.65 + 1.05 * gas) * moving * sensitivity * Math.sqrt(cfg.flick);

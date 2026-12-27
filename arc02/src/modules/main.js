@@ -109,10 +109,11 @@
         const b=app.world.car.boost;
         b.tail=false; b.surge.active=false; b.hist.length=0;
       }
-      last = performance.now(); acc = fpsT = fpsN = 0;
+      last = performance.now(); clock.reset(); fpsT = fpsN = 0;
     });
 
-    let last = performance.now(), acc = 0, fpsT = 0, fpsN = 0;
+    const clock = new DR.Clock();
+    let last = performance.now(), fpsT = 0, fpsN = 0;
     function frame(now) {
       const tStart = performance.now();
       let dt = (now - last) / 1000; last = now;
@@ -121,20 +122,13 @@
       dt = Math.min(dt, MAX_FRAME);
       // В гараже полигон стоит: считаем только стенд и сцену.
       if (app.career.garage.active) {
-        acc = fpsT = fpsN = 0; app.world.events.length = 0;
+        clock.reset(); fpsT = fpsN = 0; app.world.events.length = 0;
         app.career.garage.frame(dt); app.career.update(); app.stats.frames++;
         requestAnimationFrame(frame); return;
       }
-      acc += dt;
-      let steps = 0;
       const inp = app.career.filter(app.input.sample());
-      if (app.career.paused) acc = 0;
-      while (acc >= STEP) {
-        app.world.step(STEP, inp); acc -= STEP; steps++;
-        app.career.step(STEP);
-        if (app.career.paused) { acc = 0; break; }
-      }
-      app.stats.steps = steps;
+      if (app.career.paused) clock.reset();
+      else app.stats.steps = clock.advance(dt, () => { app.world.step(STEP, inp); app.career.step(STEP); return app.career.paused; });
       fpsT += elapsed; fpsN++;
       if (fpsT >= .5) {
         app.stats.fps = fpsN / fpsT;
@@ -147,10 +141,10 @@
       app.audio.update(app.world, ev);
       ev.length = 0;
 
-      app.render.update(dt, acc / STEP);
+      app.render.update(dt, clock.alpha);
       const I = app.input;
       const joy = I.joyActive ? { cx: I.cx, cy: I.cy, px: I.px, py: I.py, R: cfg.joyRadius, dead: cfg.joyDead, thr: inp.throttle } : null;
-      app.render.draw(acc / STEP, { joy });
+      app.render.draw(clock.alpha, { joy });
       app.ui.update(dt, app.world, app.stats);
       app.career.update();
       app.stats.frames++;

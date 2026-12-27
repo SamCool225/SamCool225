@@ -118,8 +118,8 @@
       this.events.push(shot);
     }
 
-    step(dt, inp) {
-      this.time += dt;
+    // Общая часть шага для полигона и режимов: руль двух зон, машина, хлопки выхлопа.
+    _drive(dt, inp) {
       const car = this.car;
       // В режиме двух зон поворот задаётся относительно текущего курса машины.
       if(inp.turn!==undefined && inp.hasDir){
@@ -131,33 +131,48 @@
       car.px = car.x; car.py = car.y; car.ph = car.h; car.pst = car.steer;
       car.step(dt, inp);
       this._exhaust(dt);
+    }
+
+    // У глухой стены нет отдельной педали заднего хода. Коротко сдаём назад
+    // только при команде уйти от стены, затем возвращаем обычное руление.
+    // (nx, ny) — направление от стены, нули — стены рядом нет.
+    _unstick(dt, inp, nx, ny) {
+      const car = this.car;
+      const drive=inp.hasDir && inp.throttle>.08 && !inp.neutral;
+      if(!drive)car.unstick=0;
+      if(drive && car.speed<1.1 && !car.unstick && (nx||ny)
+         && nx*Math.cos(car.h)+ny*Math.sin(car.h)<-.42
+         && (inp.turn!==undefined || nx*inp.dirX+ny*inp.dirY>-.18)){
+        car.unstick=.55;
+        car.backX=nx/Math.hypot(nx,ny); car.backY=ny/Math.hypot(nx,ny);
+      }
+      if(car.unstick>0){
+        car.unstick=Math.max(0,car.unstick-dt);
+        const v=Math.min(4.7, (car.unstick+.005)*21,(.56-car.unstick)*30);
+        car.vx=car.backX*v; car.vy=car.backY*v;
+        car.r=0; car.arcTurn=0; car.h=DR.util.wrap(car.h);
+        car.speed=v; car.beta=0; car.slipVel=0;
+      }
+    }
+
+    step(dt, inp) {
+      this.time += dt;
+      // Режим подменяет границы и препятствия площадки, поток событий остаётся общим.
+      if (this.arena) { this.arena.tick(dt, inp); this._trim(); return; }
+      const car = this.car;
+      this._drive(dt, inp);
       this._walls();
       if (this.cfg.handling === 'arcade') {
-        // У глухой стены нет отдельной педали заднего хода. Коротко сдаём назад
-        // только при команде уйти от стены, затем возвращаем обычное руление.
         const L=this.track.lot;
         let nx=0,ny=0;
         if(car.x>L.x1-2.52)nx=-1;else if(car.x<L.x0+2.52)nx=1;
         if(car.y>L.y1-2.52)ny=-1;else if(car.y<L.y0+2.52)ny=1;
-        const drive=inp.hasDir && inp.throttle>.08 && !inp.neutral;
-        if(!drive)car.unstick=0;
-        if(drive && car.speed<1.1 && !car.unstick && (nx||ny)
-           && nx*Math.cos(car.h)+ny*Math.sin(car.h)<-.42
-           && (inp.turn!==undefined || nx*inp.dirX+ny*inp.dirY>-.18)){
-          car.unstick=.55;
-          car.backX=nx/Math.hypot(nx,ny); car.backY=ny/Math.hypot(nx,ny);
-        }
-        if(car.unstick>0){
-          car.unstick=Math.max(0,car.unstick-dt);
-          const v=Math.min(4.7, (car.unstick+.005)*21,(.56-car.unstick)*30);
-          car.vx=car.backX*v; car.vy=car.backY*v;
-          car.r=0; car.arcTurn=0; car.h=DR.util.wrap(car.h);
-          car.speed=v; car.beta=0; car.slipVel=0;
-        }
+        this._unstick(dt, inp, nx, ny);
       }
       this._cones(dt);
-      if (this.events.length > 400) this.events.splice(0, this.events.length - 400);
+      this._trim();
     }
+    _trim() { if (this.events.length > 400) this.events.splice(0, this.events.length - 400); }
 
     _walls() {
       const car = this.car, L = this.track.lot;
